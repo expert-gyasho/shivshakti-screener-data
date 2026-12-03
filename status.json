@@ -14,8 +14,8 @@
   "daily_history_period": "max",
   "daily_fetch_period": "5d",
   "intraday_period": "1mo",
-  "last_successful_run_utc": "2026-12-03T03:14:08.324341+00:00",
-  "duration_seconds": 367.9,
+  "last_successful_run_utc": "2026-12-03T03:42:50.351737+00:00",
+  "duration_seconds": 290.6,
   "timeframe_rows": {
     "Daily": 2069296,
     "Weekly": 435875,
