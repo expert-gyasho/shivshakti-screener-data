@@ -3,7 +3,7 @@
   "provider": "Yahoo Finance via yfinance (unofficial; prototype only)",
   "universe": "NIFTY 500",
   "symbols_requested": 507,
-  "daily_symbols_received": 514,
+  "daily_symbols_received": 513,
   "intraday_symbols_received": 504,
   "hourly_symbols_received": 504,
   "hourly_fetch_period": "5d",
@@ -14,16 +14,16 @@
   "daily_history_period": "max",
   "daily_fetch_period": "5d",
   "intraday_period": "1mo",
-  "last_successful_run_utc": "2026-12-07T14:21:15.754443+00:00",
-  "duration_seconds": 462.8,
+  "last_successful_run_utc": "2026-12-07T15:07:09.793402+00:00",
+  "duration_seconds": 463.4,
   "timeframe_rows": {
-    "Daily": 2070809,
-    "Weekly": 436376,
+    "Daily": 2070810,
+    "Weekly": 436377,
     "Monthly": 100808,
     "Quarterly": 33730,
     "Half-Yearly": 17278,
     "Yearly": 8638,
-    "15-Minute": 244463,
+    "15-Minute": 244475,
     "4-Hour": 127258
   },
   "timeframes_validated": [
@@ -37,9 +37,9 @@
     "Yearly"
   ],
   "csv_rows": {
-    "candles.csv.gz": 3039360,
-    "data/daily_ohlcv.csv.gz": 2070809,
-    "data/intraday_15m.csv": 244463
+    "candles.csv.gz": 3039374,
+    "data/daily_ohlcv.csv.gz": 2070810,
+    "data/intraday_15m.csv": 244475
   },
   "warning": "Unofficial market data; verify accuracy and data-use permissions before trading or redistribution."
 }
