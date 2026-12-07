@@ -2,10 +2,10 @@
   "project": "Shivshakti Trader",
   "provider": "Yahoo Finance via yfinance (unofficial; prototype only)",
   "universe": "NIFTY 500",
-  "symbols_requested": 508,
+  "symbols_requested": 507,
   "daily_symbols_received": 514,
-  "intraday_symbols_received": 505,
-  "hourly_symbols_received": 505,
+  "intraday_symbols_received": 504,
+  "hourly_symbols_received": 504,
   "hourly_fetch_period": "5d",
   "failed_daily_symbols": [
     "BAGMANE"
@@ -14,17 +14,17 @@
   "daily_history_period": "max",
   "daily_fetch_period": "5d",
   "intraday_period": "1mo",
-  "last_successful_run_utc": "2026-12-04T18:43:12.795252+00:00",
-  "duration_seconds": 455.3,
+  "last_successful_run_utc": "2026-12-07T14:21:15.754443+00:00",
+  "duration_seconds": 462.8,
   "timeframe_rows": {
-    "Daily": 2070307,
-    "Weekly": 435875,
-    "Monthly": 100810,
-    "Quarterly": 33731,
-    "Half-Yearly": 17279,
-    "Yearly": 8639,
-    "15-Minute": 257603,
-    "4-Hour": 127212
+    "Daily": 2070809,
+    "Weekly": 436376,
+    "Monthly": 100808,
+    "Quarterly": 33730,
+    "Half-Yearly": 17278,
+    "Yearly": 8638,
+    "15-Minute": 244463,
+    "4-Hour": 127258
   },
   "timeframes_validated": [
     "15-Minute",
@@ -37,9 +37,9 @@
     "Yearly"
   ],
   "csv_rows": {
-    "candles.csv.gz": 3051456,
-    "data/daily_ohlcv.csv.gz": 2070307,
-    "data/intraday_15m.csv": 257603
+    "candles.csv.gz": 3039360,
+    "data/daily_ohlcv.csv.gz": 2070809,
+    "data/intraday_15m.csv": 244463
   },
   "warning": "Unofficial market data; verify accuracy and data-use permissions before trading or redistribution."
 }
