@@ -14,8 +14,8 @@
   "daily_history_period": "max",
   "daily_fetch_period": "5d",
   "intraday_period": "1mo",
-  "last_successful_run_utc": "2026-12-08T14:59:17.729873+00:00",
-  "duration_seconds": 281.1,
+  "last_successful_run_utc": "2026-12-08T15:29:29.899415+00:00",
+  "duration_seconds": 443.2,
   "timeframe_rows": {
     "Daily": 2071316,
     "Weekly": 436379,
@@ -23,7 +23,7 @@
     "Quarterly": 33730,
     "Half-Yearly": 17278,
     "Yearly": 8638,
-    "15-Minute": 257343,
+    "15-Minute": 257347,
     "4-Hour": 127304
   },
   "timeframes_validated": [
@@ -37,9 +37,9 @@
     "Yearly"
   ],
   "csv_rows": {
-    "candles.csv.gz": 3052796,
+    "candles.csv.gz": 3052800,
     "data/daily_ohlcv.csv.gz": 2071316,
-    "data/intraday_15m.csv": 257343
+    "data/intraday_15m.csv": 257347
   },
   "warning": "Unofficial market data; verify accuracy and data-use permissions before trading or redistribution."
 }
