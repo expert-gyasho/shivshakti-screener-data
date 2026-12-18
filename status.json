@@ -4,8 +4,8 @@
   "universe": "NIFTY 500",
   "symbols_requested": 507,
   "daily_symbols_received": 513,
-  "intraday_symbols_received": 504,
-  "hourly_symbols_received": 504,
+  "intraday_symbols_received": 506,
+  "hourly_symbols_received": 506,
   "hourly_fetch_period": "5d",
   "failed_daily_symbols": [
     "BAGMANE"
@@ -14,17 +14,17 @@
   "daily_history_period": "max",
   "daily_fetch_period": "5d",
   "intraday_period": "1mo",
-  "last_successful_run_utc": "2026-12-17T16:15:43.291645+00:00",
-  "duration_seconds": 261.9,
+  "last_successful_run_utc": "2026-12-18T10:08:16.586415+00:00",
+  "duration_seconds": 304.9,
   "timeframe_rows": {
-    "Daily": 2074858,
+    "Daily": 2075361,
     "Weekly": 436885,
     "Monthly": 100808,
     "Quarterly": 33730,
     "Half-Yearly": 17278,
     "Yearly": 8638,
-    "15-Minute": 269961,
-    "4-Hour": 127626
+    "15-Minute": 270000,
+    "4-Hour": 127680
   },
   "timeframes_validated": [
     "15-Minute",
@@ -37,9 +37,9 @@
     "Yearly"
   ],
   "csv_rows": {
-    "candles.csv.gz": 3069784,
-    "data/daily_ohlcv.csv.gz": 2074858,
-    "data/intraday_15m.csv": 269961
+    "candles.csv.gz": 3070380,
+    "data/daily_ohlcv.csv.gz": 2075361,
+    "data/intraday_15m.csv": 270000
   },
   "warning": "Unofficial market data; verify accuracy and data-use permissions before trading or redistribution."
 }
