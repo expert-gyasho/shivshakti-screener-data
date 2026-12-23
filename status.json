@@ -14,8 +14,8 @@
   "daily_history_period": "max",
   "daily_fetch_period": "5d",
   "intraday_period": "1mo",
-  "last_successful_run_utc": "2026-12-23T17:56:56.514329+00:00",
-  "duration_seconds": 333.2,
+  "last_successful_run_utc": "2026-12-23T18:09:27.988827+00:00",
+  "duration_seconds": 497.2,
   "timeframe_rows": {
     "Daily": 2076878,
     "Weekly": 437391,
@@ -38,7 +38,7 @@
   ],
   "csv_rows": {
     "candles.csv.gz": 3072545,
-    "screener.csv.gz": 667559,
+    "screener.csv.gz": 236096,
     "data/daily_ohlcv.csv.gz": 2076878,
     "data/intraday_15m.csv": 269998
   },
