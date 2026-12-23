@@ -8,8 +8,8 @@
   const autoReload = document.querySelector('#autoReloadCsv');
   const note = document.querySelector('#dataNote');
   const timeframeFilter = document.querySelector('#frameFilter');
-  if (timeframeFilter && ![...timeframeFilter.options].some(option => option.value === '15-minute')) {
-    timeframeFilter.add(new Option('15-minute', '15-minute'));
+  if (timeframeFilter && ![...timeframeFilter.options].some(option => option.value === 'intraday')) {
+    timeframeFilter.add(new Option('15-minute', 'intraday'));
   }
   if (!fileInput || !openButton || !note) return;
 
@@ -17,6 +17,7 @@
   const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const aliases = {
     symbol: ['symbol', 'ticker', 'tradingsymbol', 'security', 'tckrsymb'],
+    sector: ['sector', 'sectorname', 'industry', 'industryname'],
     date: ['date', 'datetime', 'timestamp', 'time', 'traddt', 'tradingdate'],
     timeframe: ['timeframe', 'interval', 'period'],
     series: ['series', 'sctysrs'],
@@ -65,10 +66,6 @@
   function frameName(value) {
     const n = normalize(value || 'daily');
     if (['15m', '15min', '15minute', 'intraday'].includes(n)) return '15-minute';
-    if (['4h','4hr','4hour','4hours'].includes(n)) return '4-Hour';
-    if (['75m', '75min', '75minute'].includes(n)) return '75-minute';
-    if (['125m', '125min', '125minute'].includes(n)) return '125-minute';
-    if (['275m', '275min', '275minute'].includes(n)) return '275-minute';
     if (['1d', 'd', 'day', 'daily'].includes(n)) return 'Daily';
     if (['1w', 'w', 'week', 'weekly'].includes(n)) return 'Weekly';
     if (['1mo', 'mo', 'month', 'monthly'].includes(n)) return 'Monthly';
@@ -107,13 +104,9 @@
       const distal = side === 'demand' ? Math.min(...base.map(c => c.low)) : Math.max(...base.map(c => c.high));
       const low = Math.min(proximal, distal), high = Math.max(proximal, distal);
       let revisits = 0, wasInside = false;
-      for (let future = end + 1; future < candles.length; future++) {
-        const candle = candles[future];
+      for (const candle of candles.slice(end + 1)) {
         const inside = candle.low <= high && candle.high >= low;
-        if (inside && !wasInside) {
-          revisits++;
-          if (revisits >= 2) break;
-        }
+        if (inside && !wasInside) revisits++;
         wasInside = inside;
       }
       const next = candles[end + 1];
@@ -147,13 +140,68 @@
     return null;
   }
 
-  function trendFromGyan(candles) {
+  function trendFromPdf(candles) {
     if (candles.length < 57) return { label: 'Insufficient 57 candles', slopePercent: null };
     const averageAt = end => candles.slice(end - 49, end + 1).reduce((sum, candle) => sum + candle.close, 0) / 50;
     const now = averageAt(candles.length - 1), then = averageAt(candles.length - 8);
     const slopePercent = (now - then) / candles.at(-1).close * 100;
     const label = slopePercent > 0.1 ? 'Uptrend' : slopePercent < -0.1 ? 'Downtrend' : 'Sideways';
     return { label, slopePercent };
+  }
+
+  function ema20Analysis(candles, horizon = 20) {
+    if (!candles || candles.length < 21) return { available: false, reason: 'Need at least 21 candles for EMA 20 and one touch.' };
+    const alpha = 2 / 21;
+    const ema = Array(candles.length).fill(null);
+    ema[19] = candles.slice(0, 20).reduce((sum, candle) => sum + candle.close, 0) / 20;
+    for (let i = 20; i < candles.length; i++) ema[i] = candles[i].close * alpha + ema[i - 1] * (1 - alpha);
+    const touches = []; let touching = false;
+    for (let i = 19; i < candles.length; i++) {
+      const isTouch = candles[i].low <= ema[i] && candles[i].high >= ema[i];
+      if (isTouch && !touching) {
+        const end = Math.min(candles.length - 1, i + horizon);
+        const completed = i + horizon < candles.length;
+        let peakIndex = i, peak = ema[i];
+        for (let j = i + 1; j <= end; j++) if (candles[j].high > peak) { peak = candles[j].high; peakIndex = j; }
+        touches.push({ date: candles[i].date, ema: ema[i], risePct: completed ? Math.max(0, (peak - ema[i]) / ema[i] * 100) : null, barsToPeak: completed ? peakIndex - i : null, completed });
+      }
+      touching = isTouch;
+    }
+    const completed = touches.filter(touch => touch.completed);
+    const measuredAvgRisePct = completed.length ? completed.reduce((sum, touch) => sum + touch.risePct, 0) / completed.length : null;
+    const avgRisePct = completed.length >= 3 ? measuredAvgRisePct : null;
+    const last = candles.length - 1, currentEma = ema[last];
+    const currentTouch = candles[last].low <= currentEma && candles[last].high >= currentEma;
+    return {
+      available: true, currentEma, currentTouch, latestDate: candles[last].date,
+      distancePct: (candles[last].close - currentEma) / currentEma * 100,
+      touchCount: completed.length, recentTouches: touches.slice(-12).reverse(), avgRisePct, measuredAvgRisePct,
+      lastRisePct: completed.at(-1)?.risePct ?? null,
+      target80: avgRisePct === null ? null : currentEma * (1 + avgRisePct * 0.8 / 100),
+      target100: avgRisePct === null ? null : currentEma * (1 + avgRisePct / 100), horizon, emaValues: ema
+    };
+  }
+
+  function sectorBasket(members, timeframe) {
+    const normalized = members.map(member => {
+      const candles = member.frames[timeframe]?.candles || [];
+      if (candles.length < 2) return null;
+      const base = candles[0].close;
+      return new Map(candles.map(candle => [candle.date, {
+        open: candle.open / base * 100, high: candle.high / base * 100,
+        low: candle.low / base * 100, close: candle.close / base * 100
+      }]));
+    }).filter(Boolean);
+    const byDate = new Map();
+    for (const series of normalized) for (const [date, candle] of series) {
+      if (!byDate.has(date)) byDate.set(date, { open: 0, high: 0, low: 0, close: 0, count: 0 });
+      const total = byDate.get(date); total.open += candle.open; total.high += candle.high;
+      total.low += candle.low; total.close += candle.close; total.count++;
+    }
+    return [...byDate.entries()].filter(([, bar]) => bar.count >= 3).sort(([a], [b]) => a.localeCompare(b)).map(([date, bar]) => ({
+      date, open: bar.open / bar.count, high: bar.high / bar.count, low: bar.low / bar.count,
+      close: bar.close / bar.count, volume: 0, constituents: bar.count
+    }));
   }
 
   function closestZone(zones, price) {
@@ -172,17 +220,17 @@
     return { label: 'Equilibrium', ratio };
   }
 
-  function gyanTradeData(analysis, candles, forcedSide = null) {
+  function pdfTradeData(analysis, candles) {
     const price = analysis.latest.close;
     const demand = closestZone(analysis.demandZones, price);
     const supply = closestZone(analysis.supplyZones, price);
-    const trend = trendFromGyan(candles);
+    const trend = trendFromPdf(candles);
     const location = curveLocation(price, demand, supply);
-    let side = forcedSide || (location.label.startsWith('Low') ? 'demand' : location.label.startsWith('High') ? 'supply' : trend.label === 'Uptrend' ? 'demand' : trend.label === 'Downtrend' ? 'supply' : null);
-    if (!demand && !supply && !forcedSide) side = null;
-    const zone = side === 'demand' ? (demand || (forcedSide === 'demand' ? analysis.demand : null)) : side === 'supply' ? (supply || (forcedSide === 'supply' ? analysis.supply : null)) : [analysis.demand, analysis.supply].filter(Boolean).sort((a,b) => b.score-a.score)[0] || null;
+    let side = location.label.startsWith('Low') ? 'demand' : location.label.startsWith('High') ? 'supply' : trend.label === 'Uptrend' ? 'demand' : trend.label === 'Downtrend' ? 'supply' : null;
+    if (!demand && !supply) side = null;
+    const zone = side === 'demand' ? demand : side === 'supply' ? supply : [analysis.demand, analysis.supply].filter(Boolean).sort((a,b) => b.score-a.score)[0] || null;
     const confirmation = latestConfirmation(candles, zone);
-    let entryType = forcedSide && !zone ? 'No trade · no ' + forcedSide + ' zone' : 'No trade · trend/location not confirmed';
+    let entryType = 'No trade · trend/location not confirmed';
     if (zone) {
       if (!zone.authentic) entryType = 'No trade · non-authentic zone';
       else if (zone.score < 5) entryType = 'No trade · score below 5';
@@ -204,35 +252,15 @@
     candles.sort((a, b) => a.date.localeCompare(b.date));
     candles.forEach(c => { c.bodyPct = (Math.abs(c.close - c.open) / (c.high - c.low)) * 100; c.type = candleType(c); });
     const last = candles.at(-1), previous = candles.at(-2);
-    const zoneCandles = candles.length > 100 ? candles.slice(-100) : candles;
-    const demandZones = findZones(zoneCandles, 'demand'), supplyZones = findZones(zoneCandles, 'supply');
+    const demandZones = findZones(candles, 'demand'), supplyZones = findZones(candles, 'supply');
     const result = {
       candles, latest: last, change: previous ? (last.close - previous.close) / previous.close * 100 : null,
       candleType: last.type, bodyPercent: last.bodyPct, demandZones, supplyZones,
-      demand: demandZones.at(-1) || null, supply: supplyZones.at(-1) || null
+      demand: demandZones.at(-1) || null, supply: supplyZones.at(-1) || null,
+      ema20: ema20Analysis(candles)
     };
-    result.gyanTrade = gyanTradeData(result, candles);
-    result.gyanBySide = { demand: gyanTradeData(result, candles, 'demand'), supply: gyanTradeData(result, candles, 'supply') };
+    result.pdfTrade = pdfTradeData(result, candles);
     return result;
-  }
-
-  function deriveIntradayCandles(sourceCandles, minutes) {
-    const buckets = new Map();
-    for (const candle of [...sourceCandles].sort((a, b) => a.date.localeCompare(b.date))) {
-      const match = String(candle.date).match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}):(\d{2})/);
-      if (!match) continue;
-      const minuteOfDay = Number(match[2]) * 60 + Number(match[3]);
-      const offset = minuteOfDay - 555;
-      if (offset < 0 || offset >= 375) continue;
-      const bucket = Math.floor(offset / minutes);
-      const key = match[1] + '|' + bucket;
-      const startMinute = 555 + bucket * minutes;
-      const start = match[1] + ' ' + String(Math.floor(startMinute / 60)).padStart(2, '0') + ':' + String(startMinute % 60).padStart(2, '0');
-      const current = buckets.get(key);
-      if (!current) buckets.set(key, { open: candle.open, high: candle.high, low: candle.low, close: candle.close, volume: candle.volume, date: start });
-      else { current.high = Math.max(current.high, candle.high); current.low = Math.min(current.low, candle.low); current.close = candle.close; current.volume += candle.volume; }
-    }
-    return [...buckets.values()];
   }
 
   function deriveCandles(dailyCandles, timeframe) {
@@ -262,10 +290,8 @@
     return [...periods.values()];
   }
 
-  const marketInstrumentInfo = {'^NSEI':['Nifty 50','Index'],'^NSEBANK':['Bank Nifty','Index'],'^BSESN':['Sensex','Index'],'GC=F':['Gold Futures (USD/oz)','Commodity'],'SI=F':['Silver Futures (USD/oz)','Commodity'],'CL=F':['Crude Oil Futures (USD/barrel)','Commodity'],'NG=F':['Natural Gas Futures (USD/MMBtu)','Commodity']};
   function createStock(symbol) {
-    const info = marketInstrumentInfo[symbol] || [symbol, '—'];
-    return { symbol, name: info[0], sector: info[1], price: 0, change: null,
+    return { symbol, name: symbol, sector: '—', price: 0, change: null,
       demand: Array(6).fill('No zone'), supply: Array(6).fill('No zone'), trend: Array(6).fill('No data'),
       match: 0, entry: '—', entryPrice: 0, sl: 0, target: 0, rr: '—', score: 0,
       freshnessScore: 0, strengthScore: 0, baseCount: 0, authentic: false, confirmation: 'type2',
@@ -283,7 +309,7 @@
     for (const cells of rows.slice(1)) {
       const symbol = String(cells[symbolCol] || '').trim().toUpperCase();
       const price = number(cells[priceCol]);
-      if (!/^[A-Z0-9._^=-]{1,24}$/.test(symbol) || !Number.isFinite(price) || price <= 0) { skipped++; continue; }
+      if (!/^[A-Z0-9._-]{1,24}$/.test(symbol) || !Number.isFinite(price) || price <= 0) { skipped++; continue; }
       const stock = available.get(symbol);
       if (!stock) { skipped++; continue; }
       stock.price = price;
@@ -301,27 +327,27 @@
     return true;
   }
 
-  function createCandleImporter(headerRow) {
-    const headers = headerRow.map(normalize);
+  function importCandleRows(rows, source) {
+    const headers = rows[0].map(normalize);
     const col = Object.fromEntries(Object.entries(aliases).map(([key, names]) => [key, headers.findIndex(h => names.includes(h))]));
-    if (['symbol', 'date', 'open', 'high', 'low', 'close', 'volume'].some(key => col[key] < 0)) return null;
-    const grouped = new Map(), lastDateByKey = new Map(); let skipped = 0;
-    function add(cells) {
-      if (col.series >= 0 && String(cells[col.series] || '').trim().toUpperCase() !== 'EQ') { skipped++; return; }
+    if (['symbol', 'date', 'open', 'high', 'low', 'close', 'volume'].some(key => col[key] < 0)) return false;
+    const grouped = new Map(), seen = new Set(), symbolSectors = new Map(); let skipped = 0;
+    for (const cells of rows.slice(1)) {
+      if (col.series >= 0 && String(cells[col.series] || '').trim().toUpperCase() !== 'EQ') { skipped++; continue; }
       const symbol = String(cells[col.symbol] || '').trim().toUpperCase();
+      const sectorLabel = col.sector >= 0 ? String(cells[col.sector] || '').trim() : '';
+      if (sectorLabel && sectorLabel !== '—' && sectorLabel.toLowerCase() !== 'unknown') symbolSectors.set(symbol, sectorLabel);
       const date = normalizeDate(cells[col.date]);
       const candle = { open: number(cells[col.open]), high: number(cells[col.high]), low: number(cells[col.low]), close: number(cells[col.close]), volume: number(cells[col.volume]), date };
-      if (!/^[A-Z0-9._^=-]{1,24}$/.test(symbol) || !/^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/.test(date) || !Number.isFinite(Date.parse(date)) || !Object.values(candle).filter(v => typeof v === 'number').every(Number.isFinite) || Math.min(candle.open, candle.high, candle.low, candle.close) <= 0 || candle.high <= candle.low || candle.high < Math.max(candle.open, candle.close, candle.low) || candle.low > Math.min(candle.open, candle.close) || candle.volume < 0) { skipped++; return; }
+      if (!/^[A-Z0-9._-]{1,24}$/.test(symbol) || !/^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/.test(date) || !Number.isFinite(Date.parse(date)) || !Object.values(candle).filter(v => typeof v === 'number').every(Number.isFinite) || Math.min(candle.open, candle.high, candle.low, candle.close) <= 0 || candle.high <= candle.low || candle.high < Math.max(candle.open, candle.close, candle.low) || candle.low > Math.min(candle.open, candle.close) || candle.volume < 0) { skipped++; continue; }
       const timeframe = frameName(col.timeframe >= 0 ? cells[col.timeframe] : 'Daily');
       const key = `${symbol}|${timeframe}`;
-      if (lastDateByKey.get(key) === date) { skipped++; return; }
-      lastDateByKey.set(key, date);
+      const candleKey = `${symbol}|${timeframe}|${date}`;
+      if (seen.has(candleKey)) { skipped++; continue; }
+      seen.add(candleKey);
       if (!grouped.has(key)) grouped.set(key, { symbol, timeframe, candles: [] });
-      const group = grouped.get(key);
-      group.candles.push(candle);
-      if (group.candles.length > 400) group.candles.splice(0, 200);
+      grouped.get(key).candles.push(candle);
     }
-    function finish(source) {
     if (!grouped.size) throw new Error('Candle CSV headers/values check karein: symbol,date,open,high,low,close,volume required hain.');
     const bySymbol = new Map();
     for (const group of grouped.values()) {
@@ -331,16 +357,6 @@
     }
     const sourceFrames = new Map([...bySymbol].map(([symbol, frames]) => [symbol, Object.keys(frames)]));
     for (const candleFrames of bySymbol.values()) {
-      const fifteenMinute = candleFrames['15-minute']?.candles;
-      if (fifteenMinute?.length) {
-        for (const minutes of [75, 125, 275]) {
-          const frame = String(minutes) + '-minute';
-          if (!candleFrames[frame]) {
-            const aggregated = deriveIntradayCandles(fifteenMinute, minutes);
-            if (aggregated.length) candleFrames[frame] = analyze(aggregated);
-          }
-        }
-      }
       const daily = candleFrames.Daily?.candles;
       if (!daily?.length) continue;
       for (const timeframe of ['Weekly', 'Monthly', 'Quarterly', 'Half-Yearly', 'Yearly']) {
@@ -348,18 +364,29 @@
       }
     }
     const known = new Map(stocks.map(stock => [stock.symbol.toUpperCase(), stock]));
+    const sectorMembers = new Map();
+    for (const [symbol, frames] of bySymbol) {
+      const sector = symbolSectors.get(symbol) || known.get(symbol)?.sector;
+      if (!sector || sector === '—') continue;
+      if (!sectorMembers.has(sector)) sectorMembers.set(sector, []);
+      sectorMembers.get(sector).push({ symbol, frames });
+    }
+    const sectorAnalyses = new Map();
+    for (const [sector, members] of sectorMembers) for (const timeframe of ['Weekly', 'Monthly']) {
+      const candles = sectorBasket(members, timeframe);
+      if (candles.length >= 2) sectorAnalyses.set(`${sector}|${timeframe}`, { analysis: analyze(candles), memberCount: candles.at(-1)?.constituents || 0, candles });
+    }
     const importedStocks = [];
     for (const [symbol, candleFrames] of bySymbol) {
       const stock = known.get(symbol) || createStock(symbol);
       stock.candleFrames = candleFrames;
+      stock.sector = symbolSectors.get(symbol) || stock.sector || '—';
       stock.importedTimeframes = sourceFrames.get(symbol) || Object.keys(candleFrames);
       const preferred = candleFrames.Daily || candleFrames.Weekly || candleFrames.Monthly || Object.values(candleFrames)[0];
       const scoreFrames = ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Half-Yearly', 'Yearly'];
-      const tradeFrames = [...scoreFrames, '15-minute', '75-minute', '125-minute', '275-minute'];
-      stock.gyanByTimeframe = Object.fromEntries(tradeFrames.filter(frame => candleFrames[frame]).map(frame => [frame, candleFrames[frame].gyanTrade]));
-      stock.gyanByTimeframeAndSide = Object.fromEntries(tradeFrames.filter(frame => candleFrames[frame]).map(frame => [frame, candleFrames[frame].gyanBySide]));
+      stock.pdfByTimeframe = Object.fromEntries(scoreFrames.filter(frame => candleFrames[frame]).map(frame => [frame, candleFrames[frame].pdfTrade]));
       stock.analysisTimeframe = candleFrames.Daily ? 'Daily' : candleFrames.Weekly ? 'Weekly' : candleFrames.Monthly ? 'Monthly' : Object.keys(candleFrames)[0];
-      stock.gyanTrade = stock.gyanByTimeframe[stock.analysisTimeframe] || preferred.gyanTrade;
+      stock.pdfTrade = stock.pdfByTimeframe[stock.analysisTimeframe] || preferred.pdfTrade;
       stock.price = preferred.latest.close;
       stock.change = preferred.change;
       stock.candleType = preferred.candleType;
@@ -368,98 +395,64 @@
       stock.historicalSource = source;
       stock.demand = scoreFrames.map(frame => candleFrames[frame]?.demand?.state || 'No zone');
       stock.supply = scoreFrames.map(frame => candleFrames[frame]?.supply?.state || 'No zone');
-      stock.trend = scoreFrames.map(frame => { const label = candleFrames[frame]?.gyanTrade?.trend.label; return label === 'Uptrend' ? 'Bullish' : label === 'Downtrend' ? 'Bearish' : label === 'Sideways' ? 'Neutral' : 'No data'; });
-      const active = stock.gyanTrade, zone = active?.zone;
+      stock.trend = scoreFrames.map(frame => { const label = candleFrames[frame]?.pdfTrade?.trend.label; return label === 'Uptrend' ? 'Bullish' : label === 'Downtrend' ? 'Bearish' : label === 'Sideways' ? 'Neutral' : 'No data'; });
+      const active = stock.pdfTrade, zone = active?.zone;
       stock.dataDriven = true;
-      stock.gyanDirection = active?.side || null;
-      stock.gyanLocation = active?.location?.label || 'Unknown';
-      stock.gyanTrend = active?.trend?.label || 'Insufficient data';
-      stock.gyanEntryType = active?.entryType || 'No trade · no qualifying zone';
-      stock.gyanScoreBreakdown = zone ? `Freshness ${zone.freshnessScore}/3 + Strength ${zone.strengthScore}/2 + Base ${zone.baseScore}/2` : 'No qualifying zone';
+      stock.pdfDirection = active?.side || null;
+      stock.pdfLocation = active?.location?.label || 'Unknown';
+      stock.pdfTrend = active?.trend?.label || 'Insufficient data';
+      stock.pdfEntryType = active?.entryType || 'No trade · no qualifying zone';
+      stock.pdfScoreBreakdown = zone ? `Freshness ${zone.freshnessScore}/3 + Strength ${zone.strengthScore}/2 + Base ${zone.baseScore}/2` : 'No qualifying zone';
       stock.match = 0;
-      stock.entry = stock.gyanEntryType;
+      stock.entry = stock.pdfEntryType;
       stock.entryPrice = active?.entryLine || 0; stock.sl = active?.stopLine || 0; stock.target = active?.targetLine || 0; stock.rr = zone && active?.targetLine ? '1:2' : '—';
-      stock.score = zone?.score || 0; stock.freshnessScore = zone?.freshnessScore || 0; stock.strengthScore = zone?.strengthScore || 0; stock.strengthReason = zone?.strengthReason || ''; stock.baseCount = zone?.baseCount || 0; stock.authentic = zone?.authentic || false; stock.confirmation = active?.confirmation?.type || '';
-      stock.emaW = 'No data'; stock.emaM = 'No data'; stock.emaMatch = 'No data';
+      stock.pdfScore = zone?.score || 0; stock.score = stock.pdfScore; stock.freshnessScore = zone?.freshnessScore || 0; stock.strengthScore = zone?.strengthScore || 0; stock.strengthReason = zone?.strengthReason || ''; stock.baseCount = zone?.baseCount || 0; stock.authentic = zone?.authentic || false; stock.confirmation = active?.confirmation?.type || '';
+      stock.emaAnalysis = { Weekly: ema20Analysis(candleFrames.Weekly?.candles), Monthly: ema20Analysis(candleFrames.Monthly?.candles) };
+      stock.emaW = stock.emaAnalysis.Weekly.available ? `EMA ${stock.emaAnalysis.Weekly.currentEma.toFixed(2)} · ${stock.emaAnalysis.Weekly.currentTouch ? 'Touch' : 'No touch'}` : 'Insufficient history';
+      stock.emaM = stock.emaAnalysis.Monthly.available ? `EMA ${stock.emaAnalysis.Monthly.currentEma.toFixed(2)} · ${stock.emaAnalysis.Monthly.currentTouch ? 'Touch' : 'No touch'}` : 'Insufficient history';
+      stock.emaMatch = stock.emaAnalysis.Weekly.currentTouch || stock.emaAnalysis.Monthly.currentTouch ? 'EMA 20 touch' : 'No current touch';
+      stock.sectorAnalysis = {};
+      stock.sectorSupport = {};
       importedStocks.push(stock);
       if (!known.has(symbol)) { stocks.push(stock); known.set(symbol, stock); }
     }
-    stocks.length = 0;
-    for (const importedStock of importedStocks) stocks.push(importedStock);
-    const loadedSymbols = document.querySelector('#loadedSymbols'); if (loadedSymbols) loadedSymbols.textContent = bySymbol.size.toLocaleString('en-IN');
-    const feedState = document.querySelector('#feedState'); if (feedState) feedState.textContent = 'LOADED';
-    const demandMatches = document.querySelector('#demandMatches'); if (demandMatches) demandMatches.textContent = importedStocks.filter(stock => stock.candleFrames?.Daily?.demand?.zone || stock.candleFrames?.Weekly?.demand?.zone || stock.candleFrames?.Monthly?.demand?.zone).length.toLocaleString('en-IN');
+    for (const stock of importedStocks) {
+      for (const timeframe of ['Weekly', 'Monthly']) {
+        const sectorData = sectorAnalyses.get(`${stock.sector}|${timeframe}`);
+        const stockTrade = stock.candleFrames?.[timeframe]?.pdfTrade;
+        const sectorTrade = sectorData?.analysis?.pdfTrade;
+        const sectorEntryConfirmed = /^Type [123]/.test(sectorTrade?.entryType || '');
+        const sectorQualifies = Boolean(sectorData && sectorData.memberCount >= 3 && sectorTrade?.zone?.score >= 5 && sectorTrade.zone.authentic && sectorTrade.side && sectorEntryConfirmed);
+        const aligned = sectorQualifies && stockTrade?.side && sectorTrade.side === stockTrade.side;
+        stock.sectorAnalysis[timeframe] = sectorData ? { ...sectorData, direction: sectorTrade?.side || null, pdfScore: sectorTrade?.zone?.score || 0, entryType: sectorTrade?.entryType || 'No qualifying sector setup' } : null;
+        stock.sectorSupport[timeframe] = aligned ? 'PDF-aligned sector · +1' : sectorData ? (sectorData.memberCount < 3 ? 'Need 3+ sector stocks' : sectorQualifies ? 'Sector signal not aligned' : 'Sector PDF setup not qualified') : 'Sector candles unavailable';
+      }
+      const selectedFrame = document.querySelector('#emaTimeframeFilter')?.value || 'Weekly';
+      const supported = stock.sectorSupport[selectedFrame] === 'PDF-aligned sector · +1';
+      stock.sectorScore = supported ? 1 : 0;
+      stock.gyanScore = (stock.pdfScore || 0) + stock.sectorScore;
+      stock.score = stock.gyanScore;
+    }
+    stocks.splice(0, stocks.length, ...importedStocks);
+    const sectorFilter = document.querySelector('#sectorFilter'), selectedSector = sectorFilter?.value;
+    if (sectorFilter) {
+      sectorFilter.innerHTML = '<option value="">All sectors</option>';
+      [...new Set(importedStocks.map(stock => stock.sector).filter(sector => sector && sector !== '—'))].sort().forEach(sector => {
+        const option = document.createElement('option'); option.value = sector; option.textContent = sector; sectorFilter.append(option);
+      });
+      if ([...sectorFilter.options].some(option => option.value === selectedSector)) sectorFilter.value = selectedSector;
+    }
     document.querySelector('.sample-pill').textContent = '● HISTORICAL CSV · ZONES CALCULATED';
     if (saveCandlesButton) saveCandlesButton.disabled = false;
     document.querySelector('.market-pill').innerHTML = '<i></i>' + safeHtml(source);
-    note.innerHTML = '<strong>Historical OHLCV candles imported.</strong> All rows in the published 48 MB feed are read. To keep this page responsive, it retains the latest 200 candles per symbol and timeframe; zone detection scans the latest 100. Download the source CSV for the full history. Weekly/monthly groups can be incomplete. EMA/index cards remain unavailable. Gap, 50-SMA flat cutoff and overlap-based authenticity are screening approximations; this is not a trade recommendation.';
+    note.innerHTML = '<strong>Historical OHLCV candles imported.</strong> PDF zones, weekly/monthly EMA 20 touch reactions, and sector PDF analysis are calculated only when enough history and sector labels are present. Rise % uses the next 20 bars; targets need at least 3 completed touches. Gyan Score is the PDF score /7 plus at most 1 point for a same-timeframe aligned sector setup. Sector chart is an equal-weighted synthetic basket, not an official index. Results are historical screen references, not trade recommendations.';
     document.querySelector('#tabs [data-view="candles"]')?.click();
     render();
     document.querySelector('#rowCount').textContent = `${bySymbol.size} symbols · historical OHLCV candles${skipped ? ` · ${skipped} invalid rows skipped` : ''}`;
     message(`${bySymbol.size} symbols analyzed from historical candles${skipped ? `; ${skipped} invalid rows skipped` : ''}`);
     return true;
-    }
-    return { add, finish };
   }
 
-  function importCandleRows(rows, source) {
-    const importer = createCandleImporter(rows[0]);
-    if (!importer) return false;
-    for (const cells of rows.slice(1)) importer.add(cells);
-    return importer.finish(source);
-  }
-
-  async function importLargeCandleStream(response, source) {
-    if (!response.body) throw new Error('Browser stream reading is unavailable for the historical file.');
-    const reader = response.body.getReader();
-    const first = await reader.read();
-    if (first.done || !first.value) throw new Error('Historical CSV file is empty.');
-    let stream = new ReadableStream({
-      async start(controller) {
-        controller.enqueue(first.value);
-        try {
-          while (true) { const part = await reader.read(); if (part.done) break; controller.enqueue(part.value); }
-          controller.close();
-        } catch (error) { controller.error(error); }
-      }
-    });
-    const firstBytes = first.value;
-    if (firstBytes[0] === 0x1f && firstBytes[1] === 0x8b) {
-      if (typeof DecompressionStream !== 'function') throw new Error('This browser cannot open the compressed history file.');
-      stream = stream.pipeThrough(new DecompressionStream('gzip'));
-    }
-    const textReader = stream.getReader();
-    const decoder = new TextDecoder('utf-8');
-    let pending = '', importer = null, importedRows = 0, rowsSinceUpdate = 0;
-    const consumeLine = line => {
-      if (!line.trim()) return;
-      const cells = parseCsv(line)[0] || [];
-      if (!importer) {
-        importer = createCandleImporter(cells);
-        if (!importer) throw new Error('CSV headers need symbol,date,open,high,low,close,volume columns.');
-        return;
-      }
-      importer.add(cells); importedRows++; rowsSinceUpdate++;
-    };
-    while (true) {
-      const part = await textReader.read();
-      if (part.value) pending += decoder.decode(part.value, {stream: true});
-      if (part.done) { pending += decoder.decode(); break; }
-      let newline;
-      while ((newline = pending.indexOf('\n')) >= 0) {
-        const line = pending.slice(0, newline); pending = pending.slice(newline + 1); consumeLine(line);
-      }
-      if (rowsSinceUpdate >= 10000) {
-        loadButton.textContent = 'Loading… ' + importedRows.toLocaleString('en-IN') + ' rows';
-        rowsSinceUpdate = 0; await new Promise(resolve => setTimeout(resolve, 0));
-      }
-    }
-    if (pending.trim()) consumeLine(pending);
-    if (!importer || !importedRows) throw new Error('Historical CSV has no candle rows.');
-    loadButton.textContent = 'Analyzing ' + importedRows.toLocaleString('en-IN') + ' rows…';
-    await new Promise(resolve => setTimeout(resolve, 0));
-    return importer.finish(source);
-  }
   function importText(text, source) {
     const rows = parseCsv(text);
     if (rows.length === 1) {
@@ -470,8 +463,8 @@
         if (saveCandlesButton) saveCandlesButton.disabled = true;
         document.querySelector('.sample-pill').textContent = '● CSV TEMPLATE · NO MARKET DATA';
         document.querySelector('.market-pill').innerHTML = '<i></i>' + safeHtml(source);
-        note.innerHTML = '<strong>CSV template connected, but it has no candle rows yet.</strong> Add verified OHLCV rows to your data source before expecting prices or Zone Analysis.';
-        document.queryestor('#tabs [data-view="candles"]')?.click();
+        note.innerHTML = '<strong>CSV template connected, but it has no candle rows yet.</strong> Add verified OHLCV rows to GitHub before expecting prices or Zone Analysis.';
+        document.querySelector('#tabs [data-view="candles"]')?.click();
         render();
         message('CSV headings found; no market rows yet');
         return;
@@ -487,19 +480,13 @@
     const url = new URL(input);
     if (url.hostname === 'github.com') {
       const parts = url.pathname.split('/').filter(Boolean);
-      if (parts.length < 5 || parts[2] !== 'blob') throw new Error('Please provide a valid raw CSV link.');
+      if (parts.length < 5 || parts[2] !== 'blob') throw new Error('GitHub file ka Raw link paste kijiye.');
       url.hostname = 'raw.githubusercontent.com';
       url.pathname = '/' + [parts[0], parts[1], ...parts.slice(3)].join('/');
       url.search = ''; url.hash = '';
     }
-    if (url.hostname === 'expert-gyasho.github.io') {
-      if (url.pathname !== '/shivshakti-screener-data/candles.csv.gz') {
-        throw new Error('Shivshakti Pages ke published candles.csv.gz link ka use kijiye.');
-      }
-      url.search = ''; url.hash = '';
-    }
-    if (!['raw.githubusercontent.com', 'gist.githubusercontent.com', 'expert-gyasho.github.io'].includes(url.hostname) || url.protocol !== 'https:') {
-      throw new Error('Please provide a supported public CSV link.');
+    if (!['raw.githubusercontent.com', 'gist.githubusercontent.com'].includes(url.hostname) || url.protocol !== 'https:') {
+      throw new Error('Public GitHub Raw CSV link daaliye. Private repo links supported nahi hain.');
     }
     url.searchParams.set('_refresh', Date.now());
     return url.href;
@@ -525,63 +512,27 @@
     if (loadButton.disabled) return;
     loadButton.disabled = true; loadButton.textContent = 'Loading…';
     try {
-      const enteredUrl = urlInput.value.trim();
-      const url = rawGithubUrl(enteredUrl);
-      try { localStorage.setItem('shivshakti-csv-url', enteredUrl); } catch { /* Optional preference only. */ }
-      const loadFrom = async (feedUrl, label) => {
-        const response = await fetch(feedUrl, { cache: 'no-store' });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        await importLargeCandleStream(response, label);
-      };
-      try {
-        await loadFrom(url, `Published data feed · ${new Date().toLocaleTimeString('en-IN')}`);
-      } catch (pagesError) {
-        // Pages may be disabled, stale, or blocked while the public repository file is available.
-        const fallbackUrl = new URL('https://raw.githubusercontent.com/expert-gyasho/shivshakti-screener-data/main/candles.csv.gz');
-        fallbackUrl.searchParams.set('_refresh', Date.now());
-        try {
-          loadButton.textContent = 'Trying backup feed…';
-          await loadFrom(fallbackUrl.href, `Data feed backup · ${new Date().toLocaleTimeString('en-IN')}`);
-          message('Primary feed unavailable; loaded data from backup.');
-        } catch (fallbackError) {
-          throw new Error(`Primary feed failed: ${pagesError.message || 'network error'}. Backup failed: ${fallbackError.message || 'network error'}.`);
-        }
-      }
-      if (isAuto) message('Data feed auto-reload complete.');
-    } catch (error) {
-      const detail = error.message || 'Data import failed';
-      document.querySelector('.sample-pill').textContent = '● DATA LOAD FAILED';
-      const feedState = document.querySelector('#feedState'); if (feedState) feedState.textContent = 'ERROR';
-      const loadedSymbols = document.querySelector('#loadedSymbols'); if (loadedSymbols) loadedSymbols.textContent = '—';
-      document.querySelector('.market-pill').innerHTML = '<i></i>Published feed unavailable';
-      note.innerHTML = '<strong>Market data load failed.</strong> ' + safeHtml(detail) + ' No sample records are being shown.';
-      document.querySelector('#rowCount').textContent = 'Data load failed';
-      message(detail);
-    } finally { loadButton.disabled = false; loadButton.textContent = original; }
+      const url = rawGithubUrl(urlInput.value.trim());
+      localStorage.setItem('shivshakti-csv-url', urlInput.value.trim());
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`GitHub CSV load failed (${response.status}).`);
+      importText(await response.text(), `GitHub CSV · ${new Date().toLocaleTimeString('en-IN')}`);
+      if (isAuto) message('GitHub CSV auto-reload complete.');
+    } catch (error) { message(error.message || 'GitHub CSV load failed'); }
+    finally { loadButton.disabled = false; loadButton.textContent = original; }
   }
 
   try {
     const savedUrl = localStorage.getItem('shivshakti-csv-url');
-    const oldDefaultUrl = 'https://github.com/expert-gyasho/shivshakti-screener-data/blob/main/candles.csv';
-    const lifetimeUrl = 'https://github.com/expert-gyasho/shivshakti-screener-data/blob/main/candles.csv.gz';
-    const siteFeedUrl = 'https://expert-gyasho.github.io/shivshakti-screener-data/candles.csv.gz';
-    urlInput.value = siteFeedUrl;
-    try { localStorage.setItem('shivshakti-csv-url', siteFeedUrl); } catch { /* Feed URL is fixed to this repository. */ }
-    const savedAutoReload = localStorage.getItem('shivshakti-csv-auto-reload');
-    const autoReloadPreferenceVersion = localStorage.getItem('shivshakti-csv-auto-reload-v4');
-    // This screener is expected to show the published full history automatically.
-    const enabled = autoReloadPreferenceVersion === 'true' ? savedAutoReload === 'true' : true;
+    if (savedUrl && urlInput) urlInput.value = savedUrl;
+    const enabled = localStorage.getItem('shivshakti-csv-auto-reload-v4') !== 'false';
     if (autoReload) autoReload.checked = enabled;
-    if (autoReloadPreferenceVersion !== 'true') {
-      localStorage.setItem('shivshakti-csv-auto-reload', 'true');
-      localStorage.setItem('shivshakti-csv-auto-reload-v4', 'true');
-    }
   } catch { /* Browser privacy settings may disable local storage. */ }
   urlInput?.addEventListener('change', () => {
     try { localStorage.setItem('shivshakti-csv-url', urlInput.value.trim()); } catch { /* Optional preference only. */ }
   });
   autoReload?.addEventListener('change', () => {
-    try { localStorage.setItem('shivshakti-csv-auto-reload', String(autoReload.checked)); } catch { /* Optional preference only. */ }
+    try { localStorage.setItem('shivshakti-csv-auto-reload-v4', String(autoReload.checked)); } catch { /* Optional preference only. */ }
     if (autoReload.checked) loadGithubCsv();
     message(autoReload.checked ? 'Auto-reload on: public CSV har 5 minute mein dobara load hogi.' : 'Auto-reload off.');
   });
@@ -604,8 +555,11 @@
     URL.revokeObjectURL(link.href);
     message(`${records.length - 1} candle rows laptop par save hui.`);
   });
-  loadGithubCsv(); // Always load the published feed on page open, even if periodic reload was previously disabled.
+  if (autoReload?.checked) loadGithubCsv();
   setInterval(() => {
     if (autoReload?.checked && !document.hidden) loadGithubCsv(true);
   }, 5 * 60 * 1000);
 })();
+
+
+
