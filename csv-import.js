@@ -501,19 +501,47 @@
     return url.href;
   }
 
-  async function readCsvResponse(response) {
+  async function readCsvResponse(response, onProgress = () => {}) {
     const bytes = await response.arrayBuffer();
     const view = new Uint8Array(bytes);
-    if (view[0] === 0x1f && view[1] === 0x8b) {
-      if (typeof DecompressionStream === 'undefined') throw new Error('Is browser mein compressed CSV kholna supported nahi hai. CSV ko unzip karke .csv file import kijiye.');
-      try {
-        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-        return await new Response(stream).text();
-      } catch {
-        throw new Error('Gzip CSV khul nahi paayi. Link ya file dobara check kijiye.');
-      }
+    const compressed = view[0] === 0x1f && view[1] === 0x8b;
+    if (compressed && typeof DecompressionStream === 'undefined') throw new Error('Is browser mein compressed CSV kholna supported nahi hai. CSV ko unzip karke .csv file import kijiye.');
+    let stream = new Blob([bytes]).stream();
+    if (compressed) {
+      try { stream = stream.pipeThrough(new DecompressionStream('gzip')); }
+      catch { throw new Error('Gzip CSV khul nahi paayi. Link ya file dobara check kijiye.'); }
     }
-    return new TextDecoder('utf-8').decode(bytes);
+    const reader = stream.getReader();
+    const decoder = new TextDecoder('utf-8');
+    const chunks = [];
+    let newlineCount = 0, textLength = 0, endsWithNewline = false;
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const part = decoder.decode(value, { stream: true });
+        chunks.push(part);
+        textLength += part.length;
+        const matches = part.match(/\\n/g);
+        if (matches) newlineCount += matches.length;
+        endsWithNewline = part.endsWith('\\n') || (part.length === 0 && endsWithNewline);
+        onProgress(Math.max(0, newlineCount - 1));
+      }
+      const tail = decoder.decode();
+      if (tail) {
+        chunks.push(tail);
+        textLength += tail.length;
+        const matches = tail.match(/\\n/g);
+        if (matches) newlineCount += matches.length;
+        endsWithNewline = tail.endsWith('\\n');
+      }
+    } catch {
+      throw new Error(compressed ? 'Gzip CSV khul nahi paayi. Link ya file dobara check kijiye.' : 'CSV download beech mein ruk gayi. Dobara try kijiye.');
+    }
+    const text = chunks.join('');
+    const dataRows = Math.max(0, newlineCount - 1 + (textLength > 0 && !endsWithNewline ? 1 : 0));
+    onProgress(dataRows, true);
+    return text;
   }
 
   openButton.addEventListener('click', () => fileInput.click());
@@ -534,13 +562,25 @@
   async function loadGithubCsv(isAuto = false) {
     const original = loadButton.textContent;
     if (loadButton.disabled) return;
-    loadButton.disabled = true; loadButton.textContent = 'Loading…';
+    const updateProgress = count => {
+      const text = `Loading… ${Number(count || 0).toLocaleString('en-IN')} rows`;
+      loadButton.textContent = text;
+      const rowCount = document.querySelector('#rowCount');
+      if (rowCount) rowCount.textContent = text;
+    };
+    loadButton.disabled = true;
+    updateProgress(0);
     try {
       const url = rawGithubUrl(urlInput.value.trim());
       localStorage.setItem('shivshakti-csv-url', urlInput.value.trim());
       const response = await fetch(url, { cache: 'no-store' });
       if (!response.ok) throw new Error(`GitHub CSV load failed (${response.status}).`);
-      importText(await readCsvResponse(response), `GitHub CSV · ${new Date().toLocaleTimeString('en-IN')}`);
+      const csv = await readCsvResponse(response, updateProgress);
+      const totalRows = (csv.match(/\\n/g) || []).length;
+      loadButton.textContent = `Analyzing ${totalRows.toLocaleString('en-IN')} rows…`;
+      const rowCount = document.querySelector('#rowCount');
+      if (rowCount) rowCount.textContent = `Analyzing ${totalRows.toLocaleString('en-IN')} rows…`;
+      importText(csv, `GitHub CSV · ${new Date().toLocaleTimeString('en-IN')}`);
       if (isAuto) message('GitHub CSV auto-reload complete.');
     } catch (error) { message(error.message || 'GitHub CSV load failed'); }
     finally { loadButton.disabled = false; loadButton.textContent = original; }
