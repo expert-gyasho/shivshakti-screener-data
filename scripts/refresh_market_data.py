@@ -27,6 +27,7 @@ CANDLES_PATH = ROOT / "candles.csv.gz"
 LEGACY_CANDLES_PATH = ROOT / "candles.csv"
 INTRADAY_PATH = DATA_DIR / "intraday_15m.csv"
 DAILY_PATH = DATA_DIR / "daily_ohlcv.csv.gz"
+SCREENER_PATH = ROOT / "screener.csv.gz"
 LEGACY_DAILY_PATH = DATA_DIR / "daily_ohlcv.csv"
 STATUS_PATH = ROOT / "status.json"
 UNIVERSE_URL = os.getenv(
@@ -37,6 +38,8 @@ CHUNK_SIZE = int(os.getenv("DOWNLOAD_CHUNK_SIZE", "40"))
 DAILY_PERIOD = os.getenv("DAILY_PERIOD", "max")
 INTRADAY_PERIOD = os.getenv("INTRADAY_PERIOD", "1mo")
 USER_AGENT = "Mozilla/5.0 ShivshaktiTraderDataPipeline/1.0"
+SECTOR_BY_SYMBOL: dict[str, str] = {}
+WEB_HISTORY_YEARS = int(os.getenv("WEB_HISTORY_YEARS", "6"))
 
 
 def get_symbols() -> list[str]:
@@ -57,6 +60,14 @@ def get_symbols() -> list[str]:
     )
     if not symbols:
         raise RuntimeError("The market universe returned no symbols.")
+    industry_col = next((c for c in frame.columns if str(c).strip().lower() in {"industry", "sector"}), None)
+    if industry_col:
+        SECTOR_BY_SYMBOL.clear()
+        for _, row in frame[[symbol_col, industry_col]].dropna(subset=[symbol_col]).iterrows():
+            symbol = str(row[symbol_col]).strip().upper()
+            industry = str(row[industry_col]).strip()
+            if symbol and industry and industry.lower() != "nan":
+                SECTOR_BY_SYMBOL[symbol] = industry
     return [f"{symbol}.NS" for symbol in symbols] + ["^NSEI", "^NSEBANK", "^BSESN", "GC=F", "SI=F", "CL=F", "NG=F"]
 
 
@@ -154,6 +165,7 @@ def rows_for_timeframe(symbol: str, frame: pd.DataFrame, timeframe: str) -> list
         date_value = stamp.strftime("%Y-%m-%d %H:%M:%S") if timeframe in {"15-Minute", "4-Hour"} else stamp.strftime("%Y-%m-%d")
         result.append({
             "symbol": symbol,
+            "sector": SECTOR_BY_SYMBOL.get(symbol, ""),
             "date": date_value,
             "timeframe": timeframe,
             "open": round(float(row["open"]), 4),
@@ -294,10 +306,17 @@ def main() -> int:
         )
 
     daily_rows: list[dict] = []
+    screener_rows: list[dict] = []
     scanner_rows: list[dict] = []
     intraday_rows: list[dict] = []
     four_hour_rows: list[dict] = []
     failed_symbols = []
+
+    available_daily_ends = [frame.index.max() for frame in daily.values() if not frame.empty]
+    if not available_daily_ends:
+        raise RuntimeError("No daily candles are available for the screener feed.")
+    screener_cutoff = max(available_daily_ends) - pd.DateOffset(years=WEB_HISTORY_YEARS)
+    print(f"Web screener feed keeps daily candles since {screener_cutoff.date()} ({WEB_HISTORY_YEARS} years)")
 
     # The existing dashboard schema expects one row per symbol/candle/timeframe.
     # Daily history powers long-term zone analysis; longer timeframes are
@@ -307,6 +326,7 @@ def main() -> int:
         dframe = daily.get(ticker, pd.DataFrame())
         if not dframe.empty:
             daily_rows.extend(rows_for_timeframe(symbol, dframe, "Daily"))
+            screener_rows.extend(rows_for_timeframe(symbol, dframe.loc[dframe.index >= screener_cutoff], "Daily"))
             scanner_rows.extend(rows_for_timeframe(symbol, dframe, "Daily"))
             periods = [
                 ("Weekly", "W-FRI"),
@@ -366,7 +386,7 @@ def main() -> int:
             raise RuntimeError(f"Refusing to replace {path.name} with an empty file.")
         temp.replace(path)
 
-    columns = ["symbol", "date", "timeframe", "open", "high", "low", "close", "volume"]
+    columns = ["symbol", "sector", "date", "timeframe", "open", "high", "low", "close", "volume"]
 
     # Validate generated scanner output before replacing the currently published
     # CSVs. This protects the dashboard from empty, duplicate or malformed bars.
@@ -391,7 +411,10 @@ def main() -> int:
             raise RuntimeError(f"Refusing to publish invalid OHLCV values: {key}")
         timeframe_counts[timeframe] = timeframe_counts.get(timeframe, 0) + 1
 
+    if not screener_rows:
+        raise RuntimeError("Refusing to publish an empty compact screener feed.")
     safe_write_csv(scanner_rows, CANDLES_PATH, columns)
+    safe_write_csv(screener_rows, SCREENER_PATH, columns)
     safe_write_csv(daily_rows, DAILY_PATH, columns)
     safe_write_csv(intraday_rows, INTRADAY_PATH, columns)
     for legacy_path in (LEGACY_CANDLES_PATH, LEGACY_DAILY_PATH):
@@ -419,6 +442,7 @@ def main() -> int:
         "timeframes_validated": sorted(present_timeframes),
         "csv_rows": {
             CANDLES_PATH.name: len(scanner_rows),
+            SCREENER_PATH.name: len(screener_rows),
             str(DAILY_PATH.relative_to(ROOT)): len(daily_rows),
             str(INTRADAY_PATH.relative_to(ROOT)): len(intraday_rows),
         },
