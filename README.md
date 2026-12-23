@@ -7,7 +7,8 @@ This repository stores OHLCV data for the Shivshakti Trader dashboard and its de
 GitHub Actions is configured to run approximately every 15 minutes during the weekday NSE market-session window. Scheduled runs can be delayed. You can also run it manually from **Actions → Refresh Shivshakti Market Data → Run workflow**.
 
 Files produced:
-- `candles.csv.gz` — compressed scanner-ready OHLCV; includes maximum available Daily history, derived higher-timeframe rows, and the latest month of 15-minute candles.
+- `candles.csv.gz` — full compressed scanner OHLCV, including derived higher timeframes and recent intraday candles.
+- `screener.csv.gz` — compact six-year daily OHLCV for the web app; sector/industry labels are included for the sector scanner.
 - `data/daily_ohlcv.csv.gz` — compressed daily OHLCV history.
 - `data/intraday_15m.csv` — latest month of 15-minute candles.
 - `status.json` — last run time, symbol counts, row counts and warnings.
@@ -27,6 +28,7 @@ python scripts/refresh_market_data.py
 
 Optional environment settings:
 - `DAILY_PERIOD` (default `max`, provider's maximum available daily history)
+- `WEB_HISTORY_YEARS` (default `6`, history retained in the compact web screener feed)
 - `INTRADAY_PERIOD` (default `1mo`)
 - `DOWNLOAD_CHUNK_SIZE` (default `40`)
 - `NIFTY500_CSV_URL` (override the universe CSV URL)
