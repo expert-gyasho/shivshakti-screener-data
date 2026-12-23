@@ -187,7 +187,11 @@
     const sourceInterval=['Quarterly','Half-Yearly','Yearly'].includes(timeframe)?'1M':timeframe;
     const result=await request(klinePath(symbol,sourceInterval,1000));
     let rows=(result.data||[]).map(row=>({time:Number(row[0]),open:Number(row[1]),high:Number(row[2]),low:Number(row[3]),close:Number(row[4]),volume:Number(row[5])})).filter(candle=>[candle.time,candle.open,candle.high,candle.low,candle.close,candle.volume].every(Number.isFinite));
-    if(sourceInterval==='1M'&&sourceInterval!==timeframe)rows=resampleMonthly(rows,timeframe);
+    rows=rows.slice(0,-1);
+    if(sourceInterval==='1M'&&sourceInterval!==timeframe){
+      const currentPeriod=periodKey(timeframe,Date.now());
+      rows=resampleMonthly(rows,timeframe).filter(candle=>periodKey(timeframe,candle.time)!==currentPeriod);
+    }
     return{rows,base:result.base};
   }
   function setZone(side,zone){
@@ -256,7 +260,7 @@
     finally{busy=false;refresh.disabled=false;refresh.textContent='Refresh analysis'}
   }
   async function scanAll(){
-    if(scanRunning||!activeSymbols.size)return;
+    if(scanRunning||busy||!activeSymbols.size)return;
     scanRunning=true;scanButton.disabled=true;interval.disabled=true;scoreFilter.value='';sideFilter.value='';
     scanResults.clear();renderPairTable();
     const symbols=[...activeSymbols],timeframe=interval.value,limit=symbols.length,workers=5;
