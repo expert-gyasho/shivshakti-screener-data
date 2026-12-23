@@ -37,6 +37,8 @@ UNIVERSE_URL = os.getenv(
 CHUNK_SIZE = int(os.getenv("DOWNLOAD_CHUNK_SIZE", "40"))
 DAILY_PERIOD = os.getenv("DAILY_PERIOD", "max")
 INTRADAY_PERIOD = os.getenv("INTRADAY_PERIOD", "1mo")
+FIVE_MINUTE_PERIOD = os.getenv("FIVE_MINUTE_PERIOD", "60d")
+FIVE_MINUTE_INTERVAL = os.getenv("FIVE_MINUTE_INTERVAL", "5m")
 USER_AGENT = "Mozilla/5.0 ShivshaktiTraderDataPipeline/1.0"
 SECTOR_BY_SYMBOL: dict[str, str] = {}
 WEB_HISTORY_YEARS = int(os.getenv("WEB_HISTORY_YEARS", "6"))
@@ -101,6 +103,7 @@ def get_ticker_frame(download: pd.DataFrame, ticker: str) -> pd.DataFrame:
         finite_ohlc
         & (ohlc > 0).all(axis=1)
         & (frame["high"] >= ohlc.max(axis=1))
+        & (frame["high"] > frame["low"])
         & (frame["low"] <= ohlc.min(axis=1))
         & (frame["volume"].fillna(0) >= 0)
         & frame["volume"].fillna(0).map(math.isfinite)
@@ -162,7 +165,7 @@ def rows_for_timeframe(symbol: str, frame: pd.DataFrame, timeframe: str) -> list
             stamp = stamp.tz_convert("Asia/Kolkata").tz_localize(None)
         # Preserve intraday candle times; date-only values collapse all
         # 15-minute bars from the same session into a single deduplicated row.
-        date_value = stamp.strftime("%Y-%m-%d %H:%M:%S") if timeframe in {"15-Minute", "4-Hour"} else stamp.strftime("%Y-%m-%d")
+        date_value = stamp.strftime("%Y-%m-%d %H:%M:%S") if timeframe in {"5-Minute", "15-Minute", "4-Hour", "75-Minute", "125-Minute", "275-Minute"} else stamp.strftime("%Y-%m-%d")
         result.append({
             "symbol": symbol,
             "sector": SECTOR_BY_SYMBOL.get(symbol, ""),
@@ -194,6 +197,29 @@ def resample_session_4h(frame: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for (day, bucket), group in local.groupby(["_date", "_bucket"], sort=True):
         stamp = pd.Timestamp(day) + pd.Timedelta(minutes=555 + int(bucket) * 240)
+        rows.append({"date": stamp, "open": group["open"].iloc[0], "high": group["high"].max(),
+                     "low": group["low"].min(), "close": group["close"].iloc[-1],
+                     "volume": group["volume"].fillna(0).sum()})
+    return pd.DataFrame(rows).set_index("date")
+
+
+def resample_intraday_session(frame: pd.DataFrame, interval_minutes: int) -> pd.DataFrame:
+    """Aggregate five-minute OHLCV bars into session-only minute bars."""
+    if frame.empty:
+        return pd.DataFrame()
+    local = frame.copy()
+    if getattr(local.index, "tz", None) is not None:
+        local.index = local.index.tz_convert("Asia/Kolkata").tz_localize(None)
+    local = local.sort_index()
+    session_minutes = local.index.hour * 60 + local.index.minute
+    local = local.loc[(session_minutes >= 555) & (session_minutes < 930)].copy()
+    if local.empty:
+        return pd.DataFrame()
+    local["_date"] = local.index.strftime("%Y-%m-%d")
+    local["_bucket"] = ((local.index.hour * 60 + local.index.minute - 555) // interval_minutes).astype(int)
+    rows = []
+    for (day, bucket), group in local.groupby(["_date", "_bucket"], sort=True):
+        stamp = pd.Timestamp(day) + pd.Timedelta(minutes=555 + int(bucket) * interval_minutes)
         rows.append({"date": stamp, "open": group["open"].iloc[0], "high": group["high"].max(),
                      "low": group["low"].min(), "close": group["close"].iloc[-1],
                      "volume": group["volume"].fillna(0).sum()})
@@ -280,6 +306,8 @@ def main() -> int:
             daily[ticker] = combined
 
     intraday = download_history(tickers, INTRADAY_PERIOD, "15m")
+    equity_tickers = [ticker for ticker in tickers if ticker.endswith(".NS")]
+    fine_intraday = download_history(equity_tickers, FIVE_MINUTE_PERIOD, FIVE_MINUTE_INTERVAL)
     existing_4h = []
     if CANDLES_PATH.exists() and CANDLES_PATH.stat().st_size > 20:
         try:
@@ -289,8 +317,8 @@ def main() -> int:
         except Exception as exc:
             print(f"Could not reuse stored 4-hour history: {exc}", file=sys.stderr)
     hourly_period = os.getenv("HOURLY_PERIOD", "5d" if existing_4h else "730d")
-    hourly = download_history(tickers, hourly_period, "1h")
-    if not daily and not intraday and not hourly:
+    hourly = download_history(equity_tickers, hourly_period, "1h")
+    if not daily and not intraday and not fine_intraday and not hourly:
         raise RuntimeError("No market data downloaded. Existing CSVs were not replaced.")
 
     # Safety gate: never replace the scanner's existing CSV with a small,
@@ -324,6 +352,8 @@ def main() -> int:
     # Daily history powers long-term zone analysis; longer timeframes are
     # aggregated from daily bars, so the same source data stays consistent.
     for ticker in tickers:
+        if not ticker.endswith(".NS"):
+            continue
         symbol = ticker.removesuffix(".NS")
         dframe = daily.get(ticker, pd.DataFrame())
         if not dframe.empty:
@@ -353,9 +383,7 @@ def main() -> int:
 
         iframe = intraday.get(ticker, pd.DataFrame())
         if not iframe.empty:
-            # Keep one month of recent intraday candles. The browser aggregates these
-            # into 75-minute bars; its 50-SMA trend needs 57 bars (about 12 sessions).
-            # A one-month 15-minute request stays within Yahoo's 60-day intraday limit.
+            # Preserve recent 15-minute candles for the existing 7/7 performance view.
             local_index = iframe.index
             if getattr(local_index, "tz", None) is not None:
                 local_index = local_index.tz_convert("Asia/Kolkata")
@@ -366,6 +394,23 @@ def main() -> int:
             recent_rows = rows_for_timeframe(symbol, recent, "15-Minute")
             intraday_rows.extend(recent_rows)
             scanner_rows.extend(recent_rows)
+
+        fine_frame = fine_intraday.get(ticker, pd.DataFrame())
+        if not fine_frame.empty:
+            # Five-minute bars preserve exact 75/125/275-minute session boundaries.
+            local_index = fine_frame.index
+            if getattr(local_index, "tz", None) is not None:
+                local_index = local_index.tz_convert("Asia/Kolkata")
+                fine_frame = fine_frame.copy()
+                fine_frame.index = local_index
+            lookback_start = fine_frame.index[-1] - pd.Timedelta(days=60)
+            recent_fine = fine_frame.loc[fine_frame.index >= lookback_start]
+            for interval_minutes in (75, 125, 275):
+                label = f"{interval_minutes}-Minute"
+                interval_frame = resample_intraday_session(recent_fine, interval_minutes)
+                interval_rows = rows_for_timeframe(symbol, interval_frame, label)
+                scanner_rows.extend(interval_rows)
+                screener_rows.extend(interval_rows)
 
 
     # Retain the one-time 4-hour backfill and merge recent hourly refreshes over it.
@@ -396,7 +441,7 @@ def main() -> int:
 
     # Validate generated scanner output before replacing the currently published
     # CSVs. This protects the dashboard from empty, duplicate or malformed bars.
-    required_timeframes = {"Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly"}
+    required_timeframes = {"Daily", "Weekly", "Monthly", "Quarterly", "Half-Yearly", "Yearly", "75-Minute", "125-Minute", "275-Minute"}
     present_timeframes = {row["timeframe"] for row in scanner_rows}
     missing_timeframes = sorted(required_timeframes - present_timeframes)
     if missing_timeframes:
@@ -442,6 +487,9 @@ def main() -> int:
         "daily_history_period": DAILY_PERIOD,
         "daily_fetch_period": daily_fetch_period,
         "intraday_period": INTRADAY_PERIOD,
+        "five_minute_period": FIVE_MINUTE_PERIOD,
+        "five_minute_interval": FIVE_MINUTE_INTERVAL,
+        "five_minute_symbols_received": len(fine_intraday),
         "last_successful_run_utc": finished.isoformat(),
         "duration_seconds": round((finished - started).total_seconds(), 1),
         "timeframe_rows": timeframe_counts,
