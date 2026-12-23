@@ -522,18 +522,18 @@
         const part = decoder.decode(value, { stream: true });
         chunks.push(part);
         textLength += part.length;
-        const matches = part.match(/\\n/g);
+        const matches = part.match(/\n/g);
         if (matches) newlineCount += matches.length;
-        endsWithNewline = part.endsWith('\\n') || (part.length === 0 && endsWithNewline);
+        endsWithNewline = part.endsWith('\n') || (part.length === 0 && endsWithNewline);
         onProgress(Math.max(0, newlineCount - 1));
       }
       const tail = decoder.decode();
       if (tail) {
         chunks.push(tail);
         textLength += tail.length;
-        const matches = tail.match(/\\n/g);
+        const matches = tail.match(/\n/g);
         if (matches) newlineCount += matches.length;
-        endsWithNewline = tail.endsWith('\\n');
+        endsWithNewline = tail.endsWith('\n');
       }
     } catch {
       throw new Error(compressed ? 'Gzip CSV khul nahi paayi. Link ya file dobara check kijiye.' : 'CSV download beech mein ruk gayi. Dobara try kijiye.');
@@ -576,7 +576,7 @@
       const response = await fetch(url, { cache: 'no-store' });
       if (!response.ok) throw new Error(`GitHub CSV load failed (${response.status}).`);
       const csv = await readCsvResponse(response, updateProgress);
-      const totalRows = (csv.match(/\\n/g) || []).length;
+      const totalRows = Math.max(0, (csv.match(/\n/g) || []).length - (csv.endsWith('\n') ? 1 : 0));
       loadButton.textContent = `Analyzing ${totalRows.toLocaleString('en-IN')} rows…`;
       const rowCount = document.querySelector('#rowCount');
       if (rowCount) rowCount.textContent = `Analyzing ${totalRows.toLocaleString('en-IN')} rows…`;
