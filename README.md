@@ -8,7 +8,7 @@ GitHub Actions is configured to run approximately every 15 minutes during the we
 
 Files produced:
 - `candles.csv.gz` — full compressed scanner OHLCV, including derived higher timeframes and recent intraday candles.
-- `screener.csv.gz` — compact six-year daily OHLCV for the web app; sector/industry labels are included for the sector scanner.
+- `screener.csv.gz` — compact web-app feed: six years of Weekly/Monthly/Quarterly/Half-Yearly/Yearly bars plus 120 days of Daily candles; includes sector/industry labels.
 - `data/daily_ohlcv.csv.gz` — compressed daily OHLCV history.
 - `data/intraday_15m.csv` — latest month of 15-minute candles.
 - `status.json` — last run time, symbol counts, row counts and warnings.
