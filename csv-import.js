@@ -66,6 +66,9 @@
   function frameName(value) {
     const n = normalize(value || 'daily');
     if (['15m', '15min', '15minute', 'intraday'].includes(n)) return '15-minute';
+    if (['75m', '75min', '75minute'].includes(n)) return '75-minute';
+    if (['125m', '125min', '125minute'].includes(n)) return '125-minute';
+    if (['275m', '275min', '275minute'].includes(n)) return '275-minute';
     if (['1d', 'd', 'day', 'daily'].includes(n)) return 'Daily';
     if (['1w', 'w', 'week', 'weekly'].includes(n)) return 'Weekly';
     if (['1mo', 'mo', 'month', 'monthly'].includes(n)) return 'Monthly';
@@ -332,18 +335,22 @@
     const col = Object.fromEntries(Object.entries(aliases).map(([key, names]) => [key, headers.findIndex(h => names.includes(h))]));
     if (['symbol', 'date', 'open', 'high', 'low', 'close', 'volume'].some(key => col[key] < 0)) return false;
     const grouped = new Map(), seen = new Set(), symbolSectors = new Map(); let skipped = 0;
+    const skippedCounts = { series: 0, symbol: 0, date: 0, ohlcv: 0, duplicate: 0 };
+    const skip = reason => { skipped++; skippedCounts[reason]++; };
     for (const cells of rows.slice(1)) {
-      if (col.series >= 0 && String(cells[col.series] || '').trim().toUpperCase() !== 'EQ') { skipped++; continue; }
+      if (col.series >= 0 && String(cells[col.series] || '').trim().toUpperCase() !== 'EQ') { skip('series'); continue; }
       const symbol = String(cells[col.symbol] || '').trim().toUpperCase();
       const sectorLabel = col.sector >= 0 ? String(cells[col.sector] || '').trim() : '';
       if (sectorLabel && sectorLabel !== '—' && sectorLabel.toLowerCase() !== 'unknown') symbolSectors.set(symbol, sectorLabel);
       const date = normalizeDate(cells[col.date]);
       const candle = { open: number(cells[col.open]), high: number(cells[col.high]), low: number(cells[col.low]), close: number(cells[col.close]), volume: number(cells[col.volume]), date };
-      if (!/^[A-Z0-9._-]{1,24}$/.test(symbol) || !/^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/.test(date) || !Number.isFinite(Date.parse(date)) || !Object.values(candle).filter(v => typeof v === 'number').every(Number.isFinite) || Math.min(candle.open, candle.high, candle.low, candle.close) <= 0 || candle.high <= candle.low || candle.high < Math.max(candle.open, candle.close, candle.low) || candle.low > Math.min(candle.open, candle.close) || candle.volume < 0) { skipped++; continue; }
+      if (!/^[A-Z0-9.&_-]{1,24}$/.test(symbol)) { skip('symbol'); continue; }
+      if (!/^\d{4}-\d{2}-\d{2}(?:[ T].*)?$/.test(date) || !Number.isFinite(Date.parse(date))) { skip('date'); continue; }
+      if (!Object.values(candle).filter(v => typeof v === 'number').every(Number.isFinite) || Math.min(candle.open, candle.high, candle.low, candle.close) <= 0 || candle.high <= candle.low || candle.high < Math.max(candle.open, candle.close, candle.low) || candle.low > Math.min(candle.open, candle.close) || candle.volume < 0) { skip('ohlcv'); continue; }
       const timeframe = frameName(col.timeframe >= 0 ? cells[col.timeframe] : 'Daily');
       const key = `${symbol}|${timeframe}`;
       const candleKey = `${symbol}|${timeframe}|${date}`;
-      if (seen.has(candleKey)) { skipped++; continue; }
+      if (seen.has(candleKey)) { skip('duplicate'); continue; }
       seen.add(candleKey);
       if (!grouped.has(key)) grouped.set(key, { symbol, timeframe, candles: [] });
       grouped.get(key).candles.push(candle);
@@ -383,7 +390,7 @@
       stock.sector = symbolSectors.get(symbol) || stock.sector || '—';
       stock.importedTimeframes = sourceFrames.get(symbol) || Object.keys(candleFrames);
       const preferred = candleFrames.Daily || candleFrames.Weekly || candleFrames.Monthly || Object.values(candleFrames)[0];
-      const scoreFrames = ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Half-Yearly', 'Yearly'];
+      const scoreFrames = ['Daily', 'Weekly', 'Monthly', 'Quarterly', 'Half-Yearly', 'Yearly', '75-minute', '125-minute', '275-minute'];
       stock.pdfByTimeframe = Object.fromEntries(scoreFrames.filter(frame => candleFrames[frame]).map(frame => [frame, candleFrames[frame].pdfTrade]));
       stock.analysisTimeframe = candleFrames.Daily ? 'Daily' : candleFrames.Weekly ? 'Weekly' : candleFrames.Monthly ? 'Monthly' : Object.keys(candleFrames)[0];
       stock.pdfTrade = stock.pdfByTimeframe[stock.analysisTimeframe] || preferred.pdfTrade;
@@ -445,11 +452,12 @@
     document.querySelector('.sample-pill').textContent = '● HISTORICAL CSV · ZONES CALCULATED';
     if (saveCandlesButton) saveCandlesButton.disabled = false;
     document.querySelector('.market-pill').innerHTML = '<i></i>' + safeHtml(source);
-    note.innerHTML = '<strong>Historical OHLCV candles imported.</strong> PDF zones, weekly/monthly EMA 20 touch reactions, and sector PDF analysis are calculated only when enough history and sector labels are present. Rise % uses the next 20 bars; targets need at least 3 completed touches. Gyan Score is the PDF score /7 plus at most 1 point for a same-timeframe aligned sector setup. Sector chart is an equal-weighted synthetic basket, not an official index. Results are historical screen references, not trade recommendations.';
+    note.innerHTML = '<strong>Historical OHLCV candles imported.</strong> 75/125/275-minute candles are aggregated from 5-minute candles (latest 60 days). PDF zones, weekly/monthly EMA 20 touch reactions, and sector PDF analysis are calculated only when enough history and sector labels are present. Rise % uses the next 20 bars; targets need at least 3 completed touches. Gyan Score is the PDF score /7 plus at most 1 point for a same-timeframe aligned sector setup. Sector chart is an equal-weighted synthetic basket, not an official index. Results are historical screen references, not trade recommendations.';
     document.querySelector('#tabs [data-view="candles"]')?.click();
     render();
-    document.querySelector('#rowCount').textContent = `${bySymbol.size} symbols · historical OHLCV candles${skipped ? ` · ${skipped} invalid rows skipped` : ''}`;
-    message(`${bySymbol.size} symbols analyzed from historical candles${skipped ? `; ${skipped} invalid rows skipped` : ''}`);
+    const reasons = Object.entries(skippedCounts).filter(([, count]) => count).map(([reason, count]) => `${reason}: ${count}`).join(', ');
+    document.querySelector('#rowCount').textContent = `${bySymbol.size} symbols · historical OHLCV candles${skipped ? ` · ${skipped} skipped (${reasons})` : ''}`;
+    message(`${bySymbol.size} symbols analyzed from historical candles${skipped ? `; ${skipped} skipped (${reasons})` : ''}`);
     return true;
   }
 
