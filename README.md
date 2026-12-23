@@ -8,9 +8,9 @@ GitHub Actions is configured to run approximately every 15 minutes during the we
 
 Files produced:
 - `candles.csv.gz` — full compressed scanner OHLCV, including derived higher timeframes and recent intraday candles.
-- `screener.csv.gz` — compact web-app feed: six years of Weekly/Monthly/Quarterly/Half-Yearly/Yearly bars plus 120 days of Daily candles; includes sector/industry labels.
+- `screener.csv.gz` — compact web-app feed: six years of Weekly/Monthly/Quarterly/Half-Yearly/Yearly bars, 120 days of Daily candles, and up to 60 days of 75/125/275-minute candles built from 5-minute data; includes sector/industry labels.
 - `data/daily_ohlcv.csv.gz` — compressed daily OHLCV history.
-- `data/intraday_15m.csv` — latest month of 15-minute candles.
+- `data/intraday_15m.csv` — latest month of 15-minute candles for the existing 7/7 performance view.
 - `status.json` — last run time, symbol counts, row counts and warnings.
 
 ## Data source and limitations
@@ -29,7 +29,9 @@ python scripts/refresh_market_data.py
 Optional environment settings:
 - `DAILY_PERIOD` (default `max`, provider's maximum available daily history)
 - `WEB_HISTORY_YEARS` (default `6`, history retained in the compact web screener feed)
-- `INTRADAY_PERIOD` (default `1mo`)
+- `INTRADAY_PERIOD` (default `1mo`, 15-minute candles used by the daily-performance view)
+- `FIVE_MINUTE_PERIOD` (default `60d`, source bars for the 75/125/275-minute aggregates)
+- `FIVE_MINUTE_INTERVAL` (default `5m`)
 - `DOWNLOAD_CHUNK_SIZE` (default `40`)
 - `NIFTY500_CSV_URL` (override the universe CSV URL)
 
@@ -44,4 +46,4 @@ The scheduled market-data workflow runs during the NSE session and, after refres
 
 The dashboard's **7/7 Daily Performance** tab lets you select a session date and open a marked intraday chart. Performance returns and favourable/adverse excursions are calculated only after the Entry level is touched. If Target or Stop is crossed before Entry, it is labelled as such; if both levels are crossed in the same 15-minute candle, the sequence is marked ambiguous.
 
-**Timeframe caveat:** 125-minute Gyan groups are derived from 15-minute candles using the same NSE-session bucket logic as the browser screener. They are approximations, not native exchange 125-minute candles. The Yahoo Finance/yfinance feed is unofficial and may be delayed, incomplete or unavailable; verify prices and data-use permissions independently.
+**Timeframe note:** The screener's 75/125/275-minute candles are aggregated from 5-minute candles using NSE-session boundaries. The final 275-minute session bucket is the shorter remainder before market close. The score filter shows stocks at or above the selected Gyan Score threshold; Gyan Score is the PDF score out of 7 plus at most 1 aligned-sector point. The Yahoo Finance/yfinance feed is unofficial and may be delayed, incomplete or unavailable; verify prices and data-use permissions independently.
