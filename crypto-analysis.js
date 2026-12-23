@@ -55,15 +55,19 @@
   }
   async function loadUniverse(){
     try{
-      const [exchange,tickers]=await Promise.all([request('/api/v3/exchangeInfo'),request('/api/v3/ticker/24hr')]);
+      const exchange=await request('/api/v3/exchangeInfo');
       const markets=(exchange.data.symbols||[]).filter(item=>item.quoteAsset==='USDT'&&item.status==='TRADING'&&item.isSpotTradingAllowed!==false&&/^[A-Z0-9]+USDT$/.test(item.symbol));
       markets.sort((a,b)=>a.baseAsset.localeCompare(b.baseAsset));
       activeSymbols=new Set(markets.map(item=>item.symbol));
       markets.forEach(item=>baseNames.set(item.symbol,item.baseAsset));
       pairs.clear();
       for(const symbol of activeSymbols)pairs.set(symbol,{symbol,ticker:null});
-      if(Array.isArray(tickers.data))for(const ticker of tickers.data)if(activeSymbols.has(ticker.symbol))pairs.get(ticker.symbol).ticker=ticker;
       renderCoinOptions([...activeSymbols]);
+      renderPairTable();
+      try{
+        const tickers=await request('/api/v3/ticker/24hr');
+        if(Array.isArray(tickers.data))for(const ticker of tickers.data)if(activeSymbols.has(ticker.symbol))pairs.get(ticker.symbol).ticker=ticker;
+      }catch{/* Coin list remains usable if the optional 24-hour snapshot is unavailable. */}
       renderPairTable();
       return true;
     }catch(error){
