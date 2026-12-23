@@ -542,7 +542,7 @@
     const savedUrl = localStorage.getItem('shivshakti-csv-url');
     if (savedUrl && urlInput) {
       const savedFeedUrl = savedUrl.includes('/shivshakti-screener-data/')
-        ? savedUrl.replace(/\\/candles\\.csv(?:\\.gz)?(?=([?#]|$))/i, '/screener.csv.gz')
+        ? savedUrl.replace(/\/candles\.csv(?:\.gz)?(?=([?#]|$))/i, '/screener.csv.gz')
         : savedUrl;
       urlInput.value = savedFeedUrl;
       if (savedFeedUrl !== savedUrl) localStorage.setItem('shivshakti-csv-url', savedFeedUrl);
