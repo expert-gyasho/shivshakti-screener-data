@@ -485,11 +485,27 @@
       url.pathname = '/' + [parts[0], parts[1], ...parts.slice(3)].join('/');
       url.search = ''; url.hash = '';
     }
-    if (!['raw.githubusercontent.com', 'gist.githubusercontent.com'].includes(url.hostname) || url.protocol !== 'https:') {
-      throw new Error('Public GitHub Raw CSV link daaliye. Private repo links supported nahi hain.');
+    const githubPagesHost = url.hostname.endsWith('.github.io');
+    if ((!['raw.githubusercontent.com', 'gist.githubusercontent.com'].includes(url.hostname) && !githubPagesHost) || url.protocol !== 'https:') {
+      throw new Error('Public GitHub CSV ya GitHub Pages file link daaliye. Private repo links supported nahi hain.');
     }
     url.searchParams.set('_refresh', Date.now());
     return url.href;
+  }
+
+  async function readCsvResponse(response) {
+    const bytes = await response.arrayBuffer();
+    const view = new Uint8Array(bytes);
+    if (view[0] === 0x1f && view[1] === 0x8b) {
+      if (typeof DecompressionStream === 'undefined') throw new Error('Is browser mein compressed CSV kholna supported nahi hai. CSV ko unzip karke .csv file import kijiye.');
+      try {
+        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+        return await new Response(stream).text();
+      } catch {
+        throw new Error('Gzip CSV khul nahi paayi. Link ya file dobara check kijiye.');
+      }
+    }
+    return new TextDecoder('utf-8').decode(bytes);
   }
 
   openButton.addEventListener('click', () => fileInput.click());
@@ -516,7 +532,7 @@
       localStorage.setItem('shivshakti-csv-url', urlInput.value.trim());
       const response = await fetch(url, { cache: 'no-store' });
       if (!response.ok) throw new Error(`GitHub CSV load failed (${response.status}).`);
-      importText(await response.text(), `GitHub CSV · ${new Date().toLocaleTimeString('en-IN')}`);
+      importText(await readCsvResponse(response), `GitHub CSV · ${new Date().toLocaleTimeString('en-IN')}`);
       if (isAuto) message('GitHub CSV auto-reload complete.');
     } catch (error) { message(error.message || 'GitHub CSV load failed'); }
     finally { loadButton.disabled = false; loadButton.textContent = original; }
@@ -524,7 +540,13 @@
 
   try {
     const savedUrl = localStorage.getItem('shivshakti-csv-url');
-    if (savedUrl && urlInput) urlInput.value = savedUrl;
+    if (savedUrl && urlInput) {
+      const savedFeedUrl = savedUrl.includes('/shivshakti-screener-data/')
+        ? savedUrl.replace(/\\/candles\\.csv(?:\\.gz)?(?=([?#]|$))/i, '/screener.csv.gz')
+        : savedUrl;
+      urlInput.value = savedFeedUrl;
+      if (savedFeedUrl !== savedUrl) localStorage.setItem('shivshakti-csv-url', savedFeedUrl);
+    }
     const enabled = localStorage.getItem('shivshakti-csv-auto-reload-v4') !== 'false';
     if (autoReload) autoReload.checked = enabled;
   } catch { /* Browser privacy settings may disable local storage. */ }
