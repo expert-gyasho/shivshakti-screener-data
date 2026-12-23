@@ -315,8 +315,10 @@ def main() -> int:
     available_daily_ends = [frame.index.max() for frame in daily.values() if not frame.empty]
     if not available_daily_ends:
         raise RuntimeError("No daily candles are available for the screener feed.")
-    screener_cutoff = max(available_daily_ends) - pd.DateOffset(years=WEB_HISTORY_YEARS)
-    print(f"Web screener feed keeps daily candles since {screener_cutoff.date()} ({WEB_HISTORY_YEARS} years)")
+    latest_daily_date = max(available_daily_ends)
+    screener_cutoff = latest_daily_date - pd.DateOffset(years=WEB_HISTORY_YEARS)
+    screener_daily_cutoff = latest_daily_date - pd.Timedelta(days=120)
+    print(f"Web screener feed keeps weekly/monthly+ candles since {screener_cutoff.date()} and daily candles since {screener_daily_cutoff.date()}")
 
     # The existing dashboard schema expects one row per symbol/candle/timeframe.
     # Daily history powers long-term zone analysis; longer timeframes are
@@ -326,7 +328,9 @@ def main() -> int:
         dframe = daily.get(ticker, pd.DataFrame())
         if not dframe.empty:
             daily_rows.extend(rows_for_timeframe(symbol, dframe, "Daily"))
-            screener_rows.extend(rows_for_timeframe(symbol, dframe.loc[dframe.index >= screener_cutoff], "Daily"))
+            screener_history = dframe.loc[dframe.index >= screener_cutoff]
+            screener_daily = dframe.loc[dframe.index >= screener_daily_cutoff]
+            screener_rows.extend(rows_for_timeframe(symbol, screener_daily, "Daily"))
             scanner_rows.extend(rows_for_timeframe(symbol, dframe, "Daily"))
             periods = [
                 ("Weekly", "W-FRI"),
@@ -338,6 +342,8 @@ def main() -> int:
             for label, rule in periods:
                 aggregated = resample_ohlcv(dframe, rule)
                 scanner_rows.extend(rows_for_timeframe(symbol, aggregated, label))
+                web_aggregated = resample_ohlcv(screener_history, rule)
+                screener_rows.extend(rows_for_timeframe(symbol, web_aggregated, label))
         else:
             failed_symbols.append(symbol)
 
