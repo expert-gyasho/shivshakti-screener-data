@@ -17,8 +17,8 @@
   "five_minute_period": "60d",
   "five_minute_interval": "5m",
   "five_minute_symbols_received": 499,
-  "last_successful_run_utc": "2026-12-24T11:05:09.776115+00:00",
-  "duration_seconds": 584.1,
+  "last_successful_run_utc": "2026-12-24T11:29:17.701101+00:00",
+  "duration_seconds": 571.2,
   "timeframe_rows": {
     "Daily": 2034941,
     "Weekly": 428347,
