@@ -40,12 +40,12 @@ class ExposureTests(unittest.TestCase):
               "options":[self.option("CE") for _ in range(5)]}
         summary=build_summary(data)
         self.assertEqual(summary["assumptions"]["oi_unit_validation_status"],
-                         "provisional_not_independently_confirmed_against_NSE_field_spec")
+                         "empirically_reconciled_against_NSE_participant_oi_2026-12-24")
 
     def test_rejects_empirically_reconciled_oi_without_explicit_caveat(self):
         data={"status":"validated","trade_date":"2026-12-28","option_rows_accepted":5,
               "option_rows_rejected":0,"contract_master_expiry_warning_rows":0,
-              "assumptions":{"oi_unit":"underlying_quantity (shares/index units; provisional)",
+              "assumptions":{"oi_unit":"underlying_quantity (shares/index units; empirically reconciled)",
                   "risk_free_rate":0.06,"lot_size_applied_to_exposure":False},
               "options":[self.option("CE") for _ in range(5)]}
         with self.assertRaisesRegex(ValueError,"reconciliation status"):
