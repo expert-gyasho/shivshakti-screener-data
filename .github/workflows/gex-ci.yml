@@ -48,6 +48,9 @@ jobs:
       - name: Test scenario exposure calculator
         run: python gex/test-exposure.py
 
+      - name: Test dashboard HTML and inline JavaScript
+        run: python gex/test-dashboard.py
+
       - name: Test official NSE EOD source download and validation
         run: python gex/fetch_nse_eod.py
 
