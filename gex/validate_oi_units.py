@@ -18,7 +18,10 @@ from collections import defaultdict
 BASE = "https://nsearchives.nseindia.com/content"
 TRADE_DATE = "20261224"
 BHAV_URL = f"{BASE}/fo/BhavCopy_NSE_FO_0_0_0_{TRADE_DATE}_F_0000.csv.zip"
-PARTICIPANT_URL = f"{BASE}/nsccl/fao_participant_oi_24122026.csv"
+PARTICIPANT_URLS = [
+    "https://archives.nseindia.com/content/nsccl/fao_participant_oi_24122026.csv",
+    f"{BASE}/nsccl/fao_participant_oi_24122026.csv",
+]
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36",
     "Accept": "*/*",
@@ -46,7 +49,7 @@ def parse_participant_report(raw: bytes) -> dict[str, float]:
     }
     missing = required - set(reader.fieldnames or [])
     if missing:
-        raise ValueError(f"Participant OI schema missing {sorted(missing)}")
+        raise ValueError(f"Participant OI schema missing {sorted(missing)}; headers={reader.fieldnames!r}; preview={raw[:500]!r}")
     rows = list(reader)
     participant_rows = [
         row for row in rows
@@ -68,7 +71,18 @@ def parse_participant_report(raw: bytes) -> dict[str, float]:
 
 def main() -> None:
     bhav_bytes = fetch(BHAV_URL)
-    participant_bytes = fetch(PARTICIPANT_URL)
+    participant = None
+    participant_errors = []
+    for participant_url in PARTICIPANT_URLS:
+        try:
+            candidate = parse_participant_report(fetch(participant_url))
+            participant = candidate
+            print(f"Participant OI source: {participant_url}")
+            break
+        except Exception as exc:
+            participant_errors.append(f"{participant_url}: {exc}")
+    if participant is None:
+        raise RuntimeError("Could not parse NSE participant OI report: " + " | ".join(participant_errors))
     with zipfile.ZipFile(io.BytesIO(bhav_bytes)) as archive:
         csv_names = [name for name in archive.namelist() if name.lower().endswith(".csv")]
         if len(csv_names) != 1:
@@ -100,7 +114,6 @@ def main() -> None:
         side = "Call" if kind == "CE" else "Put"
         actual[f"Option {bucket} {side}"] += oi / lot
 
-    participant = parse_participant_report(participant_bytes)
     results = []
     failures = []
     for bucket in ("Index", "Stock"):
