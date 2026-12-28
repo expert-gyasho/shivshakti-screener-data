@@ -6,6 +6,23 @@ from parse_nse_eod import epoch_date, implied_vol, normalize, build_futures_impl
 IST=ZoneInfo("Asia/Kolkata")
 
 class ParserTests(unittest.TestCase):
+    def test_iv_round_trip_with_nonzero_dividend_yield_for_calls_and_puts(self):
+        import math
+        spot=100.0
+        strike=105.0
+        years=0.5
+        rate=0.06
+        dividend_yield=0.025
+        volatility=0.31
+        root=math.sqrt(years)
+        d1=(math.log(spot/strike)+(rate-dividend_yield+0.5*volatility**2)*years)/(volatility*root)
+        d2=d1-volatility*root
+        cdf=lambda x:0.5*(1.0+math.erf(x/math.sqrt(2.0)))
+        call=spot*math.exp(-dividend_yield*years)*cdf(d1)-strike*math.exp(-rate*years)*cdf(d2)
+        put=strike*math.exp(-rate*years)*cdf(-d2)-spot*math.exp(-dividend_yield*years)*cdf(-d1)
+        self.assertAlmostEqual(implied_vol(call,spot,strike,years,rate,"CE",dividend_yield),volatility,places=7)
+        self.assertAlmostEqual(implied_vol(put,spot,strike,years,rate,"PE",dividend_yield),volatility,places=7)
+
     def test_futures_implied_carry_uses_same_expiry_liquid_contract(self):
         trade_date=date(2026,12,1)
         expiry=date(2027,1,1)
