@@ -155,7 +155,7 @@ async function load(){
       " · Rejected rows: "+summary.source_quality.rejected_option_rows.toLocaleString("en-IN")+
       " · Contract Master expiry audit warnings: "+summary.source_quality.contract_master_expiry_warning_rows.toLocaleString("en-IN")+
       " · OI not divisible by current lot size: "+(summary.source_quality.oi_lot_multiple_warning_rows||0).toLocaleString("en-IN")+
-      " · Computed underlyings: "+computedCount+" · Blocked: "+blockedCount+". Expiry dates are taken from Bhavcopy and cross-checked against same-date NCL Contract Delta because the Contract Master expiry timestamp is inconsistent.";
+      " · Computed underlyings: "+computedCount+" · Blocked: "+blockedCount+". OI unit convention is provisional and not yet independently confirmed against an authoritative NSE field specification. Expiry dates are taken from Bhavcopy and cross-checked against same-date NCL Contract Delta because the Contract Master expiry timestamp is inconsistent.";
     $("assumptions").textContent="Risk-free rate: "+(summary.assumptions.risk_free_rate*100).toFixed(2)+
       "% · OI unit: "+summary.assumptions.oi_unit+" · Grid: 80%–120% spot · IV/time held constant over each scenario grid · Scenario: "+scenarioNames[$("scenario").value]+
       ". Dividend yield is currently a zero-yield simplification.";
