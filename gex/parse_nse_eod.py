@@ -104,8 +104,7 @@ def normalize(bhav_rows, contracts, trade_date):
                 raise ValueError("option type mismatch")
             bhav_exp = date.fromisoformat(row["XpryDt"][:10])
             master_exp = epoch_date(contract["XpryDt"])
-            if bhav_exp != master_exp:
-                raise ValueError(f"expiry mismatch: Bhavcopy {bhav_exp}, master {master_exp}")
+            expiry_warning = None if bhav_exp == master_exp else f"contract-master expiry differs ({master_exp}); Bhavcopy expiry used ({bhav_exp})"
             strike = num(row,"StrkPric")
             master_strike = num(contract,"StrkPric") / 100.0
             if abs(strike-master_strike) > 0.011:
@@ -130,7 +129,7 @@ def normalize(bhav_rows, contracts, trade_date):
             accepted.append({
                 "instrument_id": ident, "symbol": row["TckrSymb"].strip(),
                 "instrument_type": contract["FinInstrmNm"].strip(),
-                "expiry": bhav_exp.isoformat(), "strike": strike, "option_type": row["OptnTp"],
+                "expiry": bhav_exp.isoformat(), "contract_master_expiry_warning": expiry_warning, "strike": strike, "option_type": row["OptnTp"],
                 "oi_contracts": oi, "lot_size": lot, "underlying_quantity": oi*lot,
                 "spot": spot, "option_price": premium,
                 "option_price_source": "settlement" if row.get("SttlmPric") and float(row["SttlmPric"]) > 0 else "close",
@@ -156,7 +155,7 @@ def main():
     accepted,rejected=normalize(bhav,contracts,trade_date)
     report={"trade_date":trade_date.isoformat(),"status":"validated" if accepted else "blocked",
             "bhavcopy_rows":len(bhav),"contract_master_rows":contract_count,
-            "option_rows_accepted":len(accepted),"option_rows_rejected":len(rejected),
+            "option_rows_accepted":len(accepted),"option_rows_rejected":len(rejected),\n            "contract_expiry_warning_rows":sum(1 for x in accepted if x.get("contract_master_expiry_warning")),
             "assumptions":{"oi_unit":"contracts","lot_size_applied_once":True,
               "premium_priority":list(PRICE_FIELDS),"risk_free_rate":RISK_FREE_RATE,
               "dividend_yield":DIVIDEND_YIELD,"expiry_time_ist":"15:30",
