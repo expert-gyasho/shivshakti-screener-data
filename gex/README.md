@@ -37,3 +37,12 @@ Run `node gex/test-engine.js` to check reference Black–Scholes values, DEX/GEX
 
 ## Status
 Scaffold plus unit-tested Greek/exposure functions. No live or historical market result is claimed until dated NSE source files are successfully downloaded, parsed, and validated.
+
+
+## Strict source normalizer (new)
+- `parse_nse_eod.py` joins Bhavcopy to the same-day contract master by `FinInstrmId`.
+- It independently checks expiry, strike (master strike scale /100), option type, symbol and lot size before accepting any row.
+- Contract-master `XpryDt` is interpreted as Unix seconds in IST and must match Bhavcopy's ISO expiry date. Any discrepancy blocks that row; the parser does not guess a date offset.
+- IV is inverted from settlement price (fallback to close only when settlement is unavailable), with 6.5% risk-free rate and zero dividend yield explicitly recorded as provisional assumptions. Expiry is valued at 15:30 IST; same-day expiry at EOD is excluded from IV inversion.
+- The normalizer writes a dated JSON report with accepted rows and rejection reasons. An empty accepted set is a hard block on downstream GEX/DEX calculations.
+- CI runs parser unit tests and preserves the normalization report beside raw NSE files. A diagnostic normalization failure is visible in the run/artifact and does not silently publish exposure values.
