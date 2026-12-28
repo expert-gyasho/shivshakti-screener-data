@@ -62,7 +62,7 @@ th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
 <h2>Underlying-wise daily levels</h2>
 <p class="muted small">All expiries are aggregated. Select a row to inspect that underlying. Flip levels are zero crossings inside the tested 80%–120% spot grid.</p>
 <div class="table-wrap">
-<table><thead><tr><th>Symbol</th><th>Spot</th><th>Delta Flip</th><th>Gamma Flip</th><th>DEX notional</th><th>GEX / 1%</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="7" class="muted">Waiting for data…</td></tr></tbody></table>
+<table><thead><tr><th>Symbol</th><th>Expiries</th><th>Spot</th><th>Delta Flip</th><th>Gamma Flip</th><th>DEX notional</th><th>GEX / 1%</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="muted">Waiting for data…</td></tr></tbody></table>
 </div>
 </section>
 <section class="panel">
@@ -117,7 +117,7 @@ function renderTable(){
   for(const [symbol,item] of Object.entries(summary.underlyings)){
     const tr=document.createElement("tr");tr.dataset.symbol=symbol;tr.tabIndex=0;tr.style.cursor="pointer";
     const scenario=item.scenarios?.[scenarioKey];
-    const values=[symbol,Number(item.spot).toLocaleString("en-IN",{maximumFractionDigits:2}),
+    const values=[symbol,String(item.expiry_count ?? item.expiries?.length ?? "—"),Number(item.spot).toLocaleString("en-IN",{maximumFractionDigits:2}),
       item.status==="computed"?levelText(scenario.delta_flip_levels):"—",
       item.status==="computed"?levelText(scenario.gamma_flip_levels):"—",
       item.status==="computed"?compact(scenario.dex_at_spot):"—",
@@ -149,10 +149,12 @@ async function load(){
     $("underlying").disabled=false;$("scenario").disabled=false;
     $("notice").className="notice ok";
     $("notice").textContent="Verified EOD scenario summary · "+summary.trade_date+" · "+symbols.length+" underlyings · generated "+(status.summary_generated_at_ist||"time unavailable");
+    const computedCount=Object.values(summary.underlyings).filter(x=>x.status==="computed").length;
+    const blockedCount=symbols.length-computedCount;
     $("quality").textContent="Accepted option rows: "+summary.source_quality.normalized_option_rows.toLocaleString("en-IN")+
       " · Rejected rows: "+summary.source_quality.rejected_option_rows.toLocaleString("en-IN")+
       " · Contract Master expiry audit warnings: "+summary.source_quality.contract_master_expiry_warning_rows.toLocaleString("en-IN")+
-      " · Computed underlyings: "+symbols.length+".";
+      " · Computed underlyings: "+computedCount+" · Blocked: "+blockedCount+". Expiry dates are taken from Bhavcopy and cross-checked against same-date NCL Contract Delta because the Contract Master expiry timestamp is inconsistent.";
     $("assumptions").textContent="Risk-free rate: "+(summary.assumptions.risk_free_rate*100).toFixed(2)+
       "% · OI unit: "+summary.assumptions.oi_unit+" · Grid: 80%–120% spot · IV/time held constant over each scenario grid · Scenario: "+scenarioNames[$("scenario").value]+
       ". Dividend yield is currently a zero-yield simplification.";
@@ -161,7 +163,7 @@ async function load(){
     summary=null;sourceStatus=null;
     $("notice").className="notice bad";$("notice").textContent=err.message;
     $("quality").textContent="No current verified summary is available. Previous output is not shown as current data.";
-    $("rows").innerHTML='<tr><td colspan="7" class="muted">No verified EOD data.</td></tr>';
+    $("rows").innerHTML='<tr><td colspan="8" class="muted">No verified EOD data.</td></tr>';
     $("underlying").disabled=true;$("scenario").disabled=true;
   }
 }
