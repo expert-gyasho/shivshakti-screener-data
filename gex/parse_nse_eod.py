@@ -8,9 +8,13 @@ from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
 RISK_FREE_RATE = 0.06  # RBI policy repo proxy: 6.00% effective 2026-12-04
-DIVIDEND_YIELD = 0.0  # provisional simplifying assumption; stock dividends not yet modelled
+DIVIDEND_YIELD_FALLBACK = 0.0
+FUTURES_MIN_DAYS = 14
+FUTURES_MIN_VOLUME = 10
+DIVIDEND_YIELD_MIN = -0.05
+DIVIDEND_YIELD_MAX = 0.20
 PRICE_FIELDS = ("SttlmPric", "ClsPric")
-REQUIRED_BHAV = {"FinInstrmId","TckrSymb","XpryDt","StrkPric","OptnTp","OpnIntrst","UndrlygPric","NewBrdLotQty"}
+REQUIRED_BHAV = {"FinInstrmTp","FinInstrmId","TckrSymb","XpryDt","StrkPric","OptnTp","OpnIntrst","UndrlygPric","NewBrdLotQty"}
 REQUIRED_CONTRACT = {"FinInstrmId","TckrSymb","XpryDt","StrkPric","OptnTp","NewBrdLotQty","FinInstrmNm"}
 REQUIRED_DELTA = {"Date","Symbol","Expiry day","Strike Price","Option Type","Delta Factor"}
 
@@ -88,17 +92,17 @@ def epoch_date(value):
         raise ValueError("invalid contract expiry epoch")
     return datetime.fromtimestamp(stamp, IST).date()
 
-def implied_vol(price, spot, strike, years, rate, kind):
+def implied_vol(price, spot, strike, years, rate, kind, dividend_yield=DIVIDEND_YIELD_FALLBACK):
     if min(price, spot, strike, years) <= 0:
         raise ValueError("non-positive IV input")
     def cdf(x):
         return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
     def bs(vol):
         root = math.sqrt(years)
-        d1 = (math.log(spot/strike)+(rate-DIVIDEND_YIELD+0.5*vol*vol)*years)/(vol*root)
+        d1 = (math.log(spot/strike)+(rate-dividend_yield+0.5*vol*vol)*years)/(vol*root)
         d2 = d1-vol*root
         if kind == "CE":
-            return spot*math.exp(-DIVIDEND_YIELD*years)*cdf(d1)-strike*math.exp(-rate*years)*cdf(d2)
+            return spot*math.exp(-dividend_yield*years)*cdf(d1)-strike*math.exp(-rate*years)*cdf(d2)
         return strike*math.exp(-rate*years)*cdf(-d2)-spot*math.exp(-DIVIDEND_YIELD*years)*cdf(-d1)
     lo, hi = 1e-4, 5.0
     if price < bs(lo)-1e-6 or price > bs(hi)+1e-6:
@@ -112,8 +116,61 @@ def implied_vol(price, spot, strike, years, rate, kind):
         raise ValueError("IV solution at numerical boundary; unreliable for gamma")
     return result
 
-def normalize(bhav_rows, contracts, trade_date, contract_deltas):
+def build_futures_implied_carry(bhav_rows, trade_date, rate=RISK_FREE_RATE):
+    """Estimate a per-symbol/expiry net-carry proxy from liquid same-expiry NSE futures."""
+    candidates = {}
+    diagnostics = {"futures_rows_seen": 0, "accepted_expiries": 0, "rejected": {}}
+    def reject(reason):
+        diagnostics["rejected"][reason] = diagnostics["rejected"].get(reason, 0) + 1
+    for row in bhav_rows:
+        if row.get("FinInstrmTp") not in ("STF", "IDF"):
+            continue
+        diagnostics["futures_rows_seen"] += 1
+        try:
+            symbol = row["TckrSymb"].strip()
+            expiry = date.fromisoformat(row["XpryDt"][:10])
+            days = (expiry - trade_date).days
+            if days < FUTURES_MIN_DAYS:
+                reject("expiry_too_near")
+                continue
+            volume = num(row, "TtlTradgVol")
+            open_interest = num(row, "OpnIntrst")
+            if volume < FUTURES_MIN_VOLUME or open_interest <= 0:
+                reject("insufficient_futures_activity")
+                continue
+            spot = num(row, "UndrlygPric")
+            futures_price = next((float(row[k]) for k in PRICE_FIELDS
+                                  if row.get(k) and float(row[k]) > 0), 0.0)
+            if spot <= 0 or futures_price <= 0:
+                reject("invalid_futures_or_spot_price")
+                continue
+            years = days / 365.0
+            implied_carry = rate - math.log(futures_price / spot) / years
+            if not math.isfinite(implied_carry) or not DIVIDEND_YIELD_MIN <= implied_carry <= DIVIDEND_YIELD_MAX:
+                reject("implied_carry_outside_quality_bounds")
+                continue
+            key = (symbol, expiry)
+            candidates.setdefault(key, []).append({
+                "dividend_yield": implied_carry, "spot": spot,
+                "futures_price": futures_price, "days_to_expiry": days,
+                "volume": volume, "open_interest": open_interest,
+                "price_source": "settlement" if row.get("SttlmPric") and float(row["SttlmPric"]) > 0 else "close",
+            })
+        except Exception:
+            reject("invalid_futures_row")
+    carry = {}
+    for key, values in candidates.items():
+        if len(values) != 1:
+            reject("duplicate_futures_contract_key")
+            continue
+        carry[key] = values[0]
+    diagnostics["accepted_expiries"] = len(carry)
+    return carry, diagnostics
+
+
+def normalize(bhav_rows, contracts, trade_date, contract_deltas, dividend_yields=None):
     accepted, rejected = [], []
+    dividend_yields = dividend_yields or {}
     for row in bhav_rows:
         if row.get("OptnTp") not in ("CE","PE"):
             continue
@@ -152,7 +209,14 @@ def normalize(bhav_rows, contracts, trade_date, contract_deltas):
             years = (expiry_dt-valuation_dt).total_seconds()/(365.0*24*3600)
             if years <= 0:
                 raise ValueError("expired or same-day-at-close contract; exclude from EOD IV")
-            iv = implied_vol(premium,spot,strike,years,RISK_FREE_RATE,row["OptnTp"])
+            carry = dividend_yields.get((row["TckrSymb"].strip(), bhav_exp))
+            if carry and abs(carry["spot"] - spot) / spot * 100.0 <= 0.5:
+                dividend_yield = carry["dividend_yield"]
+                dividend_yield_source = "same_expiry_nse_futures_implied_net_carry_proxy"
+            else:
+                dividend_yield = DIVIDEND_YIELD_FALLBACK
+                dividend_yield_source = "zero_fallback_no_reliable_same_expiry_futures"
+            iv = implied_vol(premium,spot,strike,years,RISK_FREE_RATE,row["OptnTp"],dividend_yield)
             try:
                 master_exp = epoch_date(contract["XpryDt"])
                 master_expiry_warning = None if bhav_exp == master_exp else (
@@ -178,7 +242,8 @@ def normalize(bhav_rows, contracts, trade_date, contract_deltas):
                 "spot": spot, "option_price": premium,
                 "option_price_source": "settlement" if row.get("SttlmPric") and float(row["SttlmPric"]) > 0 else "close",
                 "time_years": years, "implied_volatility": iv,
-                "risk_free_rate": RISK_FREE_RATE, "dividend_yield_assumption": DIVIDEND_YIELD,
+                "risk_free_rate": RISK_FREE_RATE, "dividend_yield_assumption": dividend_yield,
+                "dividend_yield_source": dividend_yield_source,
             })
         except Exception as exc:
             reason = str(exc)
@@ -197,7 +262,10 @@ def main():
     bhav=load_bhav(args.download_dir/"bhavcopy.zip")
     contracts, contract_count=load_contracts(args.download_dir/"contract-master.csv.gz")
     deltas, delta_rows=load_contract_deltas(args.download_dir/"contract-delta.csv")
-    accepted,rejected=normalize(bhav,contracts,trade_date,deltas)
+    futures_carry, futures_diagnostics = build_futures_implied_carry(bhav, trade_date)
+    accepted,rejected=normalize(bhav,contracts,trade_date,deltas,futures_carry)
+    carry_rows = sum(1 for row in accepted if row["dividend_yield_source"] == "same_expiry_nse_futures_implied_net_carry_proxy")
+    fallback_rows = len(accepted) - carry_rows
     report={"trade_date":trade_date.isoformat(),"status":"validated" if accepted else "blocked",
             "bhavcopy_rows":len(bhav),"contract_master_rows":contract_count,
             "contract_delta_rows":delta_rows,
@@ -206,12 +274,20 @@ def main():
             "oi_lot_multiple_warning_rows":sum(1 for x in accepted if x["oi_underlying_quantity"] % x["lot_size"] != 0),
             "oi_lot_multiple_warning_by_symbol":{symbol:sum(1 for x in accepted if x["symbol"]==symbol and x["oi_underlying_quantity"] % x["lot_size"] != 0) for symbol in sorted({x["symbol"] for x in accepted}) if any(x["symbol"]==symbol and x["oi_underlying_quantity"] % x["lot_size"] != 0 for x in accepted)},
             "gross_delta_equivalent_quantity":sum(x["gross_delta_equivalent_quantity"] for x in accepted),
+            "dividend_yield_diagnostics":{"futures_carry_expiries":futures_diagnostics["accepted_expiries"],
+              "futures_rows_seen":futures_diagnostics["futures_rows_seen"],
+              "options_using_futures_carry_proxy":carry_rows,"options_using_zero_fallback":fallback_rows,
+              "futures_rejections":futures_diagnostics["rejected"]},
             "assumptions":{"oi_unit":"underlying_quantity (shares/index units; empirically reconciled)","oi_unit_validation_status":"empirically_reconciled_against_NSE_participant_oi_2026-12-24",
               "oi_unit_validation_note":"On 2026-12-24, UDiFF OpnIntrst divided by each contract lot size reconciled to the official same-date NSE participant-wise option OI totals for index calls, index puts, stock calls and stock puts; each category matched both long and short totals within 0.16 contracts. This is strong empirical confirmation that OpnIntrst is underlying share/index quantity. It is an empirical reconciliation, not a quoted unit definition from the UDiFF field catalogue; repeat periodically.",
               "lot_size_applied_to_exposure":False,
               "lot_size_used_only_for_contract_equivalent_display":True,
               "premium_priority":list(PRICE_FIELDS),"risk_free_rate":RISK_FREE_RATE,
-              "dividend_yield":DIVIDEND_YIELD,"expiry_time_ist":"15:30",
+              "dividend_yield":"same-expiry liquid NSE futures implied net-carry proxy where reliable; otherwise zero fallback",
+              "dividend_yield_proxy_bounds":[DIVIDEND_YIELD_MIN,DIVIDEND_YIELD_MAX],
+              "futures_minimum_days_to_expiry":FUTURES_MIN_DAYS,
+              "futures_minimum_daily_volume":FUTURES_MIN_VOLUME,
+              "expiry_time_ist":"15:30",
               "expiry_authority":"Bhavcopy, independently cross-checked against same-date NCL Contract Delta",
               "ncl_delta_factor":"clearing-corporation futures-equivalent/composite delta factor; not dealer positioning or a substitute for Black-Scholes spot gamma",
               "positioning":"not inferred; OI has no long/short participant-side information"},
