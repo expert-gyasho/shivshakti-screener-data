@@ -65,6 +65,8 @@ def main() -> None:
                 raise AssertionError("Underlying selector count does not match summary")
             if SUMMARY["trade_date"] not in page.locator("#notice").inner_text():
                 raise AssertionError("Verified trade date is missing from the dashboard notice")
+            if "futures-implied net carry" not in page.locator("#assumptions").inner_text().lower():
+                raise AssertionError("Futures-implied carry proxy assumption is missing from the dashboard")
             if "OI unit empirically reconciled against official NSE participant-wise OI" not in page.locator("#quality").inner_text():
                 raise AssertionError("Empirical OI reconciliation notice is missing from the quality panel")
 
