@@ -49,3 +49,11 @@ Scaffold plus unit-tested Greek/exposure functions. No live or historical market
 - IV is inverted from settlement price (fallback to close only when settlement is unavailable), with a 6.0% RBI policy repo proxy (effective 4-Dec-2026) and zero dividend yield explicitly recorded as simplifying assumptions; the repo proxy must be refreshed after RBI policy changes and is not a full term structure. Expiry is valued at 15:30 IST; same-day expiry at EOD is excluded from IV inversion.
 - The normalizer writes a dated JSON report with accepted rows and rejection reasons. An empty accepted set is a hard block on downstream GEX/DEX calculations.
 - CI runs parser unit tests and preserves the normalization report beside raw NSE files. A diagnostic normalization failure is visible in the run/artifact and does not silently publish exposure values.
+
+## Compact daily exposure output
+- `calculate_exposure.py` reads only the validated normalized JSON and writes `latest-gex-summary.json`; the large raw/normalized rows stay in a short-retention Actions artifact.
+- It aggregates all expiries by underlying and computes DEX/GEX over an 80%-120% spot grid, recalculating Black-Scholes Greeks at every grid point.
+- Four explicit sign scenarios are emitted: long/long, long-call/short-put, short-call/long-put, and short/short. No scenario is labelled as actual dealer positioning.
+- Delta Flip and Gamma Flip are reported as all interpolated zero crossings. A missing crossing is shown as no crossing in the tested grid, not as zero.
+- Symbols with inconsistent underlying prices (>0.5% spread) or fewer than five accepted option rows are blocked from scenario output.
+- The daily workflow commits only compact status and summary JSON to the selected branch. Raw Bhavcopy, Contract Master, Contract Delta and normalized option rows remain in the Actions artifact.
