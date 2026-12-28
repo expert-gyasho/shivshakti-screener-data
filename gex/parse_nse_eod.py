@@ -203,6 +203,8 @@ def main():
             "contract_delta_rows":delta_rows,
             "option_rows_accepted":len(accepted),"option_rows_rejected":len(rejected),
             "contract_master_expiry_warning_rows":sum(1 for x in accepted if x.get("contract_master_expiry_warning")),
+            "oi_lot_multiple_warning_rows":sum(1 for x in accepted if x["oi_underlying_quantity"] % x["lot_size"] != 0),
+            "oi_lot_multiple_warning_by_symbol":{symbol:sum(1 for x in accepted if x["symbol"]==symbol and x["oi_underlying_quantity"] % x["lot_size"] != 0) for symbol in sorted({x["symbol"] for x in accepted}) if any(x["symbol"]==symbol and x["oi_underlying_quantity"] % x["lot_size"] != 0 for x in accepted)},
             "gross_delta_equivalent_quantity":sum(x["gross_delta_equivalent_quantity"] for x in accepted),
             "assumptions":{"oi_unit":"underlying_quantity (shares/index units)","lot_size_applied_to_exposure":False,
               "lot_size_used_only_for_contract_equivalent_display":True,
