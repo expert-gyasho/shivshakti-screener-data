@@ -6,8 +6,8 @@ small provenance/status manifest is committed to the repository; this avoids
 growing the Git history with multi-megabyte daily exchange files.
 """
 from __future__ import annotations
-import csv, gzip, hashlib, io, json, os, sys, time, zipfile
-from datetime import datetime, timedelta, timezone
+import csv, gzip, hashlib, io, json, sys, zipfile
+from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -75,6 +75,11 @@ def validate_gzip_csv(data: bytes, label: str):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
+    # Prevent a missing optional report or a failed date fallback from leaving
+    # a stale prior-day file in the next Actions artifact.
+    for old_file in OUT.iterdir():
+        if old_file.is_file():
+            old_file.unlink()
     now = datetime.now(IST)
     # Try today and the preceding 6 calendar days. This naturally skips weekends
     # and exchange holidays without relying on a third-party trading calendar.
