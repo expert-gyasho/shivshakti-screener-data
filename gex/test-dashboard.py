@@ -55,6 +55,8 @@ def main():
         raise SystemExit(f"Expected 8 dashboard columns, found {parser.header_cells}")
     if not parser.scripts or not any("async" in script or "fetch(" in script for script in parser.scripts):
         raise SystemExit("Dashboard data-loading JavaScript was not found")
+    if "OI unit convention is provisional" not in source:
+        raise SystemExit("Dashboard must disclose provisional OI unit validation status")
     if any(span != 8 for span in parser.placeholders):
         raise SystemExit(f"Table placeholder colspan does not match 8 columns: {parser.placeholders}")
     with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as handle:
