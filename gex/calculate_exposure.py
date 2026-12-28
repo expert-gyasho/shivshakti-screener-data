@@ -140,7 +140,7 @@ def build_summary(normalized):
         },
         "assumptions": {
             "risk_free_rate": rate,
-            "dividend_yield": "per-row value; zero is currently a simplifying assumption",
+            "dividend_yield": "per-row NSE same-expiry futures-implied net-carry proxy where quality gates pass; zero fallback otherwise",
             "oi_unit": "underlying shares/index units; empirically reconciled against NSE participant OI on 2026-12-24; lot size not multiplied again",
             "oi_unit_validation_status": assumptions.get("oi_unit_validation_status", "not_provided"),
             "oi_unit_validation_note": assumptions.get("oi_unit_validation_note", "Source OI unit remains to be independently confirmed."),
