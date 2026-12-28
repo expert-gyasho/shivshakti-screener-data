@@ -7,7 +7,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
-RISK_FREE_RATE = 0.065
+RISK_FREE_RATE = 0.06  # RBI policy repo proxy: 6.00% effective 2026-12-04
 DIVIDEND_YIELD = 0.0  # provisional simplifying assumption; stock dividends not yet modelled
 PRICE_FIELDS = ("SttlmPric", "ClsPric")
 REQUIRED_BHAV = {"FinInstrmId","TckrSymb","XpryDt","StrkPric","OptnTp","OpnIntrst","UndrlygPric","NewBrdLotQty"}
