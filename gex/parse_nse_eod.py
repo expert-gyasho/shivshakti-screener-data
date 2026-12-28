@@ -103,7 +103,7 @@ def implied_vol(price, spot, strike, years, rate, kind, dividend_yield=DIVIDEND_
         d2 = d1-vol*root
         if kind == "CE":
             return spot*math.exp(-dividend_yield*years)*cdf(d1)-strike*math.exp(-rate*years)*cdf(d2)
-        return strike*math.exp(-rate*years)*cdf(-d2)-spot*math.exp(-DIVIDEND_YIELD*years)*cdf(-d1)
+        return strike*math.exp(-rate*years)*cdf(-d2)-spot*math.exp(-dividend_yield*years)*cdf(-d1)
     lo, hi = 1e-4, 5.0
     if price < bs(lo)-1e-6 or price > bs(hi)+1e-6:
         raise ValueError("option premium outside Black-Scholes inversion bounds")
