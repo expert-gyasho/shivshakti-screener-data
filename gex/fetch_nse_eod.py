@@ -10,7 +10,7 @@ import csv, gzip, hashlib, io, json, sys, zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request, build_opener, HTTPCookieProcessor\nfrom http.cookiejar import CookieJar
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -80,7 +80,7 @@ def main():
     for old_file in OUT.iterdir():
         if old_file.is_file():
             old_file.unlink()
-    now = datetime.now(IST)
+    warm_nse_session()\n    now = datetime.now(IST)
     # Try today and the preceding 6 calendar days. This naturally skips weekends
     # and exchange holidays without relying on a third-party trading calendar.
     candidates = [now.date() - timedelta(days=i) for i in range(7)]
