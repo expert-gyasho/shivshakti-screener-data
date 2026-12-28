@@ -1,0 +1,41 @@
+name: GEX Module CI
+
+on:
+  push:
+    branches:
+      - gex-module-dev
+    paths:
+      - "gex/**"
+      - ".github/workflows/gex-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "gex/**"
+      - ".github/workflows/gex-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-module:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Test Black-Scholes and exposure engine
+        run: node gex/test-engine.js
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check downloader syntax
+        run: python -m py_compile gex/fetch_nse_eod.py
