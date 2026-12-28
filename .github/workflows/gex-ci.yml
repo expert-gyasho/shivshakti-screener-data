@@ -54,6 +54,9 @@ jobs:
       - name: Test official NSE EOD source download and validation
         run: python gex/fetch_nse_eod.py
 
+      - name: Reconcile UDiFF OI units against NSE participant report
+        run: python gex/validate_oi_units.py
+
       - name: Run strict normalizer diagnostic
         if: success()
         run: |
