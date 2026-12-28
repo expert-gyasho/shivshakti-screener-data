@@ -134,7 +134,7 @@ def build_summary(normalized):
             "ncl_delta_factor": "shown as gross futures-equivalent quantity; not net DEX and not dealer inventory",
             "positioning": "all four long/short call-put sign combinations are shown; none is inferred as actual dealer positioning",
             "grid": {"lower_pct": 0.8, "upper_pct": 1.2, "steps": 81},
-            "dex_unit": "currency exposure per 1-unit underlying move",
+            "dex_unit": "INR delta notional (spot × delta × underlying quantity)",
             "gex_unit": "currency gamma exposure per 1% underlying move",
             "volatility": "IV held constant across each hypothetical spot grid",
             "time_to_expiry": "held constant across each hypothetical spot grid",
