@@ -112,7 +112,7 @@ def build_summary(normalized):
     }
     if assumptions.get("oi_unit") not in allowed_oi_units:
         raise ValueError("unexpected OI unit; refusing to calculate")
-    if assumptions.get("oi_unit") == "underlying_quantity (shares/index units; provisional)":
+    if assumptions.get("oi_unit") == "underlying_quantity (shares/index units; empirically reconciled)":
         if assumptions.get("oi_unit_validation_status") != "empirically_reconciled_against_NSE_participant_oi_2026-12-24":
             raise ValueError("empirically reconciled OI unit must carry its reconciliation status")
         if not assumptions.get("oi_unit_validation_note"):
