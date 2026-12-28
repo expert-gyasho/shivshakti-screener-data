@@ -287,6 +287,8 @@ def main():
               "dividend_yield_proxy_bounds":[DIVIDEND_YIELD_MIN,DIVIDEND_YIELD_MAX],
               "futures_minimum_days_to_expiry":FUTURES_MIN_DAYS,
               "futures_minimum_daily_volume":FUTURES_MIN_VOLUME,
+              "futures_spot_match_tolerance_pct":0.5,
+              "dividend_yield_methodology":"continuous net-carry proxy q = r - ln(F/S)/T; funding and futures basis effects may remain; not a declared cash dividend yield",
               "expiry_time_ist":"15:30",
               "expiry_authority":"Bhavcopy, independently cross-checked against same-date NCL Contract Delta",
               "ncl_delta_factor":"clearing-corporation futures-equivalent/composite delta factor; not dealer positioning or a substitute for Black-Scholes spot gamma",
