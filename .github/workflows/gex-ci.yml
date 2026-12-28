@@ -51,14 +51,6 @@ jobs:
       - name: Test dashboard HTML and inline JavaScript
         run: python gex/test-dashboard.py
 
-      - name: Install Chromium browser test dependencies
-        run: |
-          python -m pip install playwright
-          python -m playwright install --with-deps chromium
-
-      - name: Test dashboard in headless Chromium
-        run: python gex/test-dashboard-browser.py
-
       - name: Test official NSE EOD source download and validation
         run: python gex/fetch_nse_eod.py
 
@@ -68,6 +60,14 @@ jobs:
           TRADE_DATE=$(python -c "import json; print(json.load(open('gex/data/latest-source-status.json'))['trade_date'])")
           python gex/parse_nse_eod.py --trade-date "$TRADE_DATE"
           python gex/calculate_exposure.py
+
+      - name: Install Chromium browser test dependencies
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Test dashboard in headless Chromium
+        run: python gex/test-dashboard-browser.py
 
       - name: Preserve source files, status and normalized report
         if: always()
