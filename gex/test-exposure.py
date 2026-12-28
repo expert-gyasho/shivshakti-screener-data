@@ -30,10 +30,31 @@ class ExposureTests(unittest.TestCase):
         self.assertEqual(result["status"],"blocked_spot_inconsistent")
         self.assertEqual(result["scenarios"],{})
 
-    def test_requires_correct_normalized_oi_convention(self):
+    def test_provisional_underlying_quantity_is_allowed_with_warning(self):
         data={"status":"validated","trade_date":"2026-12-28","option_rows_accepted":5,
               "option_rows_rejected":0,"contract_master_expiry_warning_rows":0,
-              "assumptions":{"oi_unit":"contracts","risk_free_rate":0.06,"lot_size_applied_to_exposure":True},
+              "assumptions":{"oi_unit":"underlying_quantity (shares/index units; provisional)",
+                  "oi_unit_validation_status":"provisional_not_independently_confirmed_against_NSE_field_spec",
+                  "oi_unit_validation_note":"Awaiting authoritative NSE confirmation.",
+                  "risk_free_rate":0.06,"lot_size_applied_to_exposure":False},
+              "options":[self.option("CE") for _ in range(5)]}
+        summary=build_summary(data)
+        self.assertEqual(summary["assumptions"]["oi_unit_validation_status"],
+                         "provisional_not_independently_confirmed_against_NSE_field_spec")
+
+    def test_rejects_provisional_oi_without_explicit_caveat(self):
+        data={"status":"validated","trade_date":"2026-12-28","option_rows_accepted":5,
+              "option_rows_rejected":0,"contract_master_expiry_warning_rows":0,
+              "assumptions":{"oi_unit":"underlying_quantity (shares/index units; provisional)",
+                  "risk_free_rate":0.06,"lot_size_applied_to_exposure":False},
+              "options":[self.option("CE") for _ in range(5)]}
+        with self.assertRaisesRegex(ValueError,"explicit validation status"):
+            build_summary(data)
+
+    def test_rejects_unknown_oi_unit(self):
+        data={"status":"validated","trade_date":"2026-12-28","option_rows_accepted":5,
+              "option_rows_rejected":0,"contract_master_expiry_warning_rows":0,
+              "assumptions":{"oi_unit":"contracts","risk_free_rate":0.06,"lot_size_applied_to_exposure":False},
               "options":[self.option("CE") for _ in range(5)]}
         with self.assertRaisesRegex(ValueError,"unexpected OI unit"):
             build_summary(data)
