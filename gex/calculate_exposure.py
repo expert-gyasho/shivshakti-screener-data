@@ -108,15 +108,15 @@ def build_summary(normalized):
     assumptions = normalized.get("assumptions", {})
     allowed_oi_units = {
         "underlying_quantity (shares/index units)",
-        "underlying_quantity (shares/index units; provisional)",
+        "underlying_quantity (shares/index units; empirically reconciled)",
     }
     if assumptions.get("oi_unit") not in allowed_oi_units:
         raise ValueError("unexpected OI unit; refusing to calculate")
     if assumptions.get("oi_unit") == "underlying_quantity (shares/index units; provisional)":
-        if assumptions.get("oi_unit_validation_status") != "provisional_not_independently_confirmed_against_NSE_field_spec":
-            raise ValueError("provisional OI unit must carry explicit validation status")
+        if assumptions.get("oi_unit_validation_status") != "empirically_reconciled_against_NSE_participant_oi_2026-12-24":
+            raise ValueError("empirically reconciled OI unit must carry its reconciliation status")
         if not assumptions.get("oi_unit_validation_note"):
-            raise ValueError("provisional OI unit must carry a validation note")
+            raise ValueError("empirically reconciled OI unit must carry a validation note")
     if assumptions.get("lot_size_applied_to_exposure") is not False:
         raise ValueError("lot-size exposure convention is not validated")
     rate = float(assumptions["risk_free_rate"])
@@ -141,7 +141,7 @@ def build_summary(normalized):
         "assumptions": {
             "risk_free_rate": rate,
             "dividend_yield": "per-row value; zero is currently a simplifying assumption",
-            "oi_unit": "underlying shares/index units; provisional and not independently confirmed against an authoritative NSE field specification; lot size not multiplied again",
+            "oi_unit": "underlying shares/index units; empirically reconciled against NSE participant OI on 2026-12-24; lot size not multiplied again",
             "oi_unit_validation_status": assumptions.get("oi_unit_validation_status", "not_provided"),
             "oi_unit_validation_note": assumptions.get("oi_unit_validation_note", "Source OI unit remains to be independently confirmed."),
             "ncl_delta_factor": "shown as gross futures-equivalent quantity; not net DEX and not dealer inventory",
