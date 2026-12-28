@@ -1,10 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize official NSE UDiFF F&O Bhavcopy + Contract Master for GEX.
-
-Strictly joins by FinInstrmId. Contract-master epoch expiry, scaled strike,
-option type and lot size are cross-checked against the dated Bhavcopy. Rows
-with any mismatch are rejected; no guessed IV or metadata substitutions.
-"""
+"""Normalize dated NSE UDiFF F&O Bhavcopy, Contract Master and NCL Contract Delta."""
 from __future__ import annotations
 import argparse, csv, gzip, io, json, math, zipfile
 from datetime import date, datetime, time
@@ -13,10 +8,11 @@ from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
 RISK_FREE_RATE = 0.065
-DIVIDEND_YIELD = 0.0  # explicit simplifying assumption; stock dividends not yet modelled
+DIVIDEND_YIELD = 0.0  # provisional simplifying assumption; stock dividends not yet modelled
 PRICE_FIELDS = ("SttlmPric", "ClsPric")
 REQUIRED_BHAV = {"FinInstrmId","TckrSymb","XpryDt","StrkPric","OptnTp","OpnIntrst","UndrlygPric","NewBrdLotQty"}
 REQUIRED_CONTRACT = {"FinInstrmId","TckrSymb","XpryDt","StrkPric","OptnTp","NewBrdLotQty","FinInstrmNm"}
+REQUIRED_DELTA = {"Date","Symbol","Expiry day","Strike Price","Option Type","Delta Factor"}
 
 def num(row, key):
     value = row.get(key, "")
@@ -59,8 +55,34 @@ def load_contracts(path: Path):
         raise ValueError(f"Contract master has {duplicates} duplicate FinInstrmId values")
     return by_id, len(rows)
 
+def load_contract_deltas(path: Path):
+    """Load clearing-corporation delta factors; these are FE/composite deltas, not dealer-side data."""
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        missing = REQUIRED_DELTA - set(reader.fieldnames or [])
+        if missing:
+            raise ValueError(f"Contract Delta missing columns: {sorted(missing)}")
+        rows = list(reader)
+    by_key = {}
+    duplicates = 0
+    for row in rows:
+        kind = row.get("Option Type", "").strip()
+        if kind not in ("CE", "PE"):
+            continue
+        expiry = datetime.strptime(row["Expiry day"].strip(), "%d-%m-%Y").date()
+        strike = num(row, "Strike Price")
+        factor = num(row, "Delta Factor")
+        if not -1.000001 <= factor <= 1.000001:
+            raise ValueError(f"Delta Factor outside [-1,1]: {factor}")
+        key = (row["Symbol"].strip(), expiry, strike, kind)
+        if key in by_key:
+            duplicates += 1
+        by_key[key] = factor
+    if duplicates:
+        raise ValueError(f"Contract Delta has {duplicates} duplicate option keys")
+    return by_key, len(rows)
+
 def epoch_date(value):
-    # NSE contract-master XpryDt is Unix seconds. Do not infer an alternate epoch.
     stamp = float(value)
     if not math.isfinite(stamp) or stamp <= 0:
         raise ValueError("invalid contract expiry epoch")
@@ -87,7 +109,7 @@ def implied_vol(price, spot, strike, years, rate, kind):
         else: hi=mid
     return (lo+hi)/2
 
-def normalize(bhav_rows, contracts, trade_date):
+def normalize(bhav_rows, contracts, trade_date, contract_deltas):
     accepted, rejected = [], []
     for row in bhav_rows:
         if row.get("OptnTp") not in ("CE","PE"):
@@ -103,8 +125,6 @@ def normalize(bhav_rows, contracts, trade_date):
             if contract["OptnTp"].strip() != row["OptnTp"].strip():
                 raise ValueError("option type mismatch")
             bhav_exp = date.fromisoformat(row["XpryDt"][:10])
-            master_exp = epoch_date(contract["XpryDt"])
-            expiry_warning = None if bhav_exp == master_exp else f"contract-master expiry differs ({master_exp}); Bhavcopy expiry used ({bhav_exp})"
             strike = num(row,"StrkPric")
             master_strike = num(contract,"StrkPric") / 100.0
             if abs(strike-master_strike) > 0.011:
@@ -120,17 +140,35 @@ def normalize(bhav_rows, contracts, trade_date):
                 raise ValueError("zero open interest")
             if premium <= 0 or spot <= 0 or strike <= 0:
                 raise ValueError("invalid premium, spot or strike")
+            delta_key = (row["TckrSymb"].strip(), bhav_exp, strike, row["OptnTp"])
+            if delta_key not in contract_deltas:
+                raise ValueError("matching NSE Clearing Contract Delta row absent")
+            clearing_delta = contract_deltas[delta_key]
             expiry_dt = datetime.combine(bhav_exp, time(15,30), IST)
             valuation_dt = datetime.combine(trade_date, time(15,30), IST)
             years = (expiry_dt-valuation_dt).total_seconds()/(365.0*24*3600)
             if years <= 0:
                 raise ValueError("expired or same-day-at-close contract; exclude from EOD IV")
             iv = implied_vol(premium,spot,strike,years,RISK_FREE_RATE,row["OptnTp"])
+            try:
+                master_exp = epoch_date(contract["XpryDt"])
+                master_expiry_warning = None if bhav_exp == master_exp else (
+                    f"Contract Master XpryDt decodes to {master_exp}; Bhavcopy and NCL Delta agree on {bhav_exp}. "
+                    "Master expiry field retained for audit only."
+                )
+            except Exception:
+                master_exp = None
+                master_expiry_warning = "Contract Master XpryDt could not be decoded; Bhavcopy and NCL Delta expiry used."
             accepted.append({
                 "instrument_id": ident, "symbol": row["TckrSymb"].strip(),
                 "instrument_type": contract["FinInstrmNm"].strip(),
-                "expiry": bhav_exp.isoformat(), "contract_master_expiry_warning": expiry_warning, "strike": strike, "option_type": row["OptnTp"],
+                "expiry": bhav_exp.isoformat(), "contract_master_expiry_raw": contract.get("XpryDt"),
+                "contract_master_expiry_decoded": master_exp.isoformat() if master_exp else None,
+                "contract_master_expiry_warning": master_expiry_warning,
+                "strike": strike, "option_type": row["OptnTp"],
                 "oi_contracts": oi, "lot_size": lot, "underlying_quantity": oi*lot,
+                "ncl_clearing_delta_factor": clearing_delta,
+                "gross_delta_equivalent_quantity": oi*lot*abs(clearing_delta),
                 "spot": spot, "option_price": premium,
                 "option_price_source": "settlement" if row.get("SttlmPric") and float(row["SttlmPric"]) > 0 else "close",
                 "time_years": years, "implied_volatility": iv,
@@ -152,15 +190,20 @@ def main():
     trade_date=date.fromisoformat(args.trade_date)
     bhav=load_bhav(args.download_dir/"bhavcopy.zip")
     contracts, contract_count=load_contracts(args.download_dir/"contract-master.csv.gz")
-    accepted,rejected=normalize(bhav,contracts,trade_date)
+    deltas, delta_rows=load_contract_deltas(args.download_dir/"contract-delta.csv")
+    accepted,rejected=normalize(bhav,contracts,trade_date,deltas)
     report={"trade_date":trade_date.isoformat(),"status":"validated" if accepted else "blocked",
             "bhavcopy_rows":len(bhav),"contract_master_rows":contract_count,
+            "contract_delta_rows":delta_rows,
             "option_rows_accepted":len(accepted),"option_rows_rejected":len(rejected),
-            "contract_expiry_warning_rows":sum(1 for x in accepted if x.get("contract_master_expiry_warning")),
+            "contract_master_expiry_warning_rows":sum(1 for x in accepted if x.get("contract_master_expiry_warning")),
+            "gross_delta_equivalent_quantity":sum(x["gross_delta_equivalent_quantity"] for x in accepted),
             "assumptions":{"oi_unit":"contracts","lot_size_applied_once":True,
               "premium_priority":list(PRICE_FIELDS),"risk_free_rate":RISK_FREE_RATE,
               "dividend_yield":DIVIDEND_YIELD,"expiry_time_ist":"15:30",
-              "positioning":"not inferred; scenario sign must be supplied separately"},
+              "expiry_authority":"Bhavcopy, independently cross-checked against same-date NCL Contract Delta",
+              "ncl_delta_factor":"clearing-corporation futures-equivalent/composite delta factor; not dealer positioning or a substitute for Black-Scholes spot gamma",
+              "positioning":"not inferred; OI has no long/short participant-side information"},
             "rejection_reasons":{},"options":accepted}
     for item in rejected:
         key=item["reason"].split(":")[0]
