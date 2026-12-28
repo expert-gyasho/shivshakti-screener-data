@@ -14,14 +14,20 @@ This directory is an isolated development module. It does not replace or modify 
 - Store raw inputs separately from calculated output. Keep failed IV inversions visible in a quality report; never silently replace them with guessed IV.
 - A result built from OI alone is a positioning scenario, not verified dealer positioning. NSE open interest does not identify which side dealers hold.
 
-## Metric definitions
+## Metric definitions and units
 - Option delta and gamma are Black–Scholes Greeks computed per underlying unit.
-- DEX/GEX aggregate values must state their unit and OI convention. If OI is contracts, multiply by lot size once; if OI is already underlying quantity, do not multiply again.
-- Delta Flip and Gamma Flip are separate zero-crossing levels on repriced aggregate exposure curves.
+- Contract OI is converted to underlying quantity exactly once: `OI_contracts × lot_size`. If the source OI is already underlying quantity, do not multiply by lot size.
+- DEX convention in the engine: `position_sign × delta × underlying_quantity × spot`; this is currency exposure for a 1-unit underlying move.
+- GEX convention in the engine: `position_sign × gamma × underlying_quantity × spot² × 0.01`; this is currency gamma exposure for a 1% underlying move.
+- `position_sign` must be explicitly +1 or -1 for every row/scenario. It is a modelling assumption, not a fact inferred from NSE OI.
+- Delta Flip and Gamma Flip are separate zero-crossing levels on repriced aggregate exposure curves. Reprice each option across the spot grid; do not reuse the current-spot Greek at every grid point.
 - Display positioning assumptions explicitly (e.g. call-positive/put-negative); do not label any assumption as confirmed dealer inventory.
 - IV method, risk-free rate, dividend yield, expiry timestamp, and close-versus-settlement price choice must be recorded with each run.
 
-## Initial validation sequence
+## Automated checks
+Run `node gex/test-engine.js` to check reference Black–Scholes values, DEX/GEX scaling, OI-unit equivalence, sign handling, and invalid-input rejection.
+
+## Initial data validation sequence
 1. Import a single dated NSE options bhavcopy and matching contract master.
 2. Validate symbols, expiries, strikes, option types, OI units, and lot sizes.
 3. Compute IV and Greeks with rejected rows reported.
@@ -30,4 +36,4 @@ This directory is an isolated development module. It does not replace or modify 
 6. Only then connect the module to the main dashboard as a separate tab.
 
 ## Status
-Scaffold only. No live or historical market result is claimed until validated source files are loaded.
+Scaffold plus unit-tested Greek/exposure functions. No live or historical market result is claimed until dated NSE source files are successfully downloaded, parsed, and validated.
