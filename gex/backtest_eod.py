@@ -99,6 +99,11 @@ def csv_rows(raw: bytes, label: str) -> list[dict[str, str]]:
 
 
 def discover_sessions(end_day: date, wanted: int = 7, lookback_days: int = 20):
+    # A 30-session study spans substantially more than 30 calendar days.
+    # Expand the search window automatically while retaining a hard upper bound.
+    lookback_days = max(lookback_days, wanted * 2 + 10)
+    if wanted < 2 or wanted > 60:
+        raise ValueError("sessions must be between 2 and 60")
     sessions = []
     raw_by_date = {}
     for offset in range(lookback_days + 1):
@@ -396,7 +401,7 @@ def run_backtest(end_day: date, sessions_wanted: int = 7):
             "test": "Each EOD Delta/Gamma Flip level is checked against the next NSE trading session's high-low range; close position is also recorded.",
             "positioning": "All four call/put long-short sign combinations are evaluated separately; actual dealer positioning is unknown.",
             "not_a_profit_backtest": "No entry/exit rule, option contract selection, premium P&L, slippage, brokerage, taxes or position sizing is modelled.",
-            "coverage": "Seven most recent NSE F&O sessions; the latest session has no forward outcome until the next trading day.",
+            "coverage": f"{len(sessions)} most recent NSE F&O sessions; the latest session has no forward outcome until the next trading day.",
             "oi_unit": "UDiFF OpnIntrst treated as underlying quantity, empirically reconciled to NSE participant OI on 2026-12-24; earlier dates are not independently reconciled in this run.",
             "dividend_yield": "Same-expiry liquid futures implied net-carry proxy where quality gates pass, otherwise zero fallback.",
             "price_matching": "Stock outcomes use same-date NSE cash EQ OHLC; supported index outcomes use NSE daily index OHLC.",
