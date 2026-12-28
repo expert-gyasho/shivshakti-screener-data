@@ -169,7 +169,14 @@ async function load(){
   }
 }
 $("underlying").addEventListener("change",render);
-$("scenario").addEventListener("change",()=>{renderTable();});
+$("scenario").addEventListener("change",()=>{
+  if(summary){
+    $("assumptions").textContent="Risk-free rate: "+(summary.assumptions.risk_free_rate*100).toFixed(2)+
+      "% · OI unit: "+summary.assumptions.oi_unit+" · Grid: 80%–120% spot · IV/time held constant over each scenario grid · Scenario: "+scenarioNames[$("scenario").value]+
+      ". Dividend yield is currently a zero-yield simplification.";
+  }
+  renderTable();
+});
 $("refresh").addEventListener("click",load);
 load();
 })();
