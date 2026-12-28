@@ -155,7 +155,8 @@ def main():
     accepted,rejected=normalize(bhav,contracts,trade_date)
     report={"trade_date":trade_date.isoformat(),"status":"validated" if accepted else "blocked",
             "bhavcopy_rows":len(bhav),"contract_master_rows":contract_count,
-            "option_rows_accepted":len(accepted),"option_rows_rejected":len(rejected),\n            "contract_expiry_warning_rows":sum(1 for x in accepted if x.get("contract_master_expiry_warning")),
+            "option_rows_accepted":len(accepted),"option_rows_rejected":len(rejected),
+            "contract_expiry_warning_rows":sum(1 for x in accepted if x.get("contract_master_expiry_warning")),
             "assumptions":{"oi_unit":"contracts","lot_size_applied_once":True,
               "premium_priority":list(PRICE_FIELDS),"risk_free_rate":RISK_FREE_RATE,
               "dividend_yield":DIVIDEND_YIELD,"expiry_time_ist":"15:30",
