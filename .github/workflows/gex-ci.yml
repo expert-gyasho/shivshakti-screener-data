@@ -40,13 +40,16 @@ jobs:
           python-version: "3.11"
 
       - name: Check downloader and parser syntax
-        run: python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py gex/calculate_exposure.py
+        run: python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py gex/calculate_exposure.py gex/backtest_eod.py
 
       - name: Test strict parser validation
         run: python gex/test-parser.py
 
       - name: Test scenario exposure calculator
         run: python gex/test-exposure.py
+
+      - name: Test historical backtest calculations
+        run: python gex/test-backtest.py
 
       - name: Test dashboard HTML and inline JavaScript
         run: python gex/test-dashboard.py
@@ -63,6 +66,10 @@ jobs:
           TRADE_DATE=$(python -c "import json; print(json.load(open('gex/data/latest-source-status.json'))['trade_date'])")
           python gex/parse_nse_eod.py --trade-date "$TRADE_DATE"
           python gex/calculate_exposure.py
+
+      - name: Run seven-session historical EOD flip-level backtest
+        if: github.event_name == 'push' && success()
+        run: python gex/backtest_eod.py --sessions 7
 
       - name: Install Chromium browser test dependencies
         run: |
@@ -82,5 +89,6 @@ jobs:
             gex/data/latest-source-status.json
             gex/data/latest-options-normalized.json
             gex/data/latest-gex-summary.json
+            gex/data/gex-backtest-latest.json
           if-no-files-found: warn
           retention-days: 7
