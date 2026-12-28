@@ -158,7 +158,7 @@ async function load(){
       " · Computed underlyings: "+computedCount+" · Blocked: "+blockedCount+". OI unit empirically reconciled against official NSE participant-wise OI for 24-Dec-2026 (four index/stock call/put totals matched within 0.16 contracts after dividing by lot size). Expiry dates are taken from Bhavcopy and cross-checked against same-date NCL Contract Delta because the Contract Master expiry timestamp is inconsistent.";
     $("assumptions").textContent="Risk-free rate: "+(summary.assumptions.risk_free_rate*100).toFixed(2)+
       "% · OI unit: "+summary.assumptions.oi_unit+" · Grid: 80%–120% spot · IV/time held constant over each scenario grid · Scenario: "+scenarioNames[$("scenario").value]+
-      ". Dividend yield is currently a zero-yield simplification.";
+      ". Dividend yield uses same-expiry liquid NSE futures-implied net carry where validated; otherwise zero fallback. This is a carry proxy, not a declared dividend yield.";
     renderTable();
   }catch(err){
     summary=null;sourceStatus=null;
