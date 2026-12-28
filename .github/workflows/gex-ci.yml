@@ -49,7 +49,6 @@ jobs:
 
       - name: Run strict normalizer diagnostic
         if: success()
-        continue-on-error: true
         run: |
           TRADE_DATE=$(python -c "import json; print(json.load(open('gex/data/latest-source-status.json'))['trade_date'])")
           python gex/parse_nse_eod.py --trade-date "$TRADE_DATE"
