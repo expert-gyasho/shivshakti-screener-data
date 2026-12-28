@@ -17,7 +17,7 @@ This directory is an isolated development module. It does not replace or modify 
 ## Metric definitions and units
 - Option delta and gamma are Black–Scholes Greeks computed per underlying unit.
 - In the NSE UDiFF Bhavcopy used here, `OpnIntrst` is underlying shares/index units. Use it directly as quantity; do not multiply by lot size. For display only, estimated contract-equivalent OI is `OpnIntrst ÷ lot_size` (it can be fractional in some rows).
-- DEX convention in the engine: `position_sign × delta × underlying_quantity × spot`; this is currency exposure for a 1-unit underlying move.
+- DEX convention in the engine: `position_sign × delta × underlying_quantity × spot`; this is INR delta notional, not the P&L for a one-point move.
 - GEX convention in the engine: `position_sign × gamma × underlying_quantity × spot² × 0.01`; this is currency gamma exposure for a 1% underlying move.
 - `position_sign` must be explicitly +1 or -1 for every row/scenario. It is a modelling assumption, not a fact inferred from NSE OI.
 - Delta Flip and Gamma Flip are separate zero-crossing levels on repriced aggregate exposure curves. Reprice each option across the spot grid; do not reuse the current-spot Greek at every grid point.
