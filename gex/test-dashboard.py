@@ -57,6 +57,8 @@ def main():
         raise SystemExit("Dashboard data-loading JavaScript was not found")
     if "OI unit empirically reconciled against official NSE participant-wise OI" not in source:
         raise SystemExit("Dashboard must disclose the empirical NSE participant OI reconciliation")
+    if "futures-implied net carry" not in source:
+        raise SystemExit("Dashboard must disclose the futures-implied carry proxy and zero fallback")
     if any(span != 8 for span in parser.placeholders):
         raise SystemExit(f"Table placeholder colspan does not match 8 columns: {parser.placeholders}")
     with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as handle:
