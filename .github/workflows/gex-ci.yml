@@ -7,6 +7,7 @@ on:
     paths:
       - "gex/**"
       - ".github/workflows/gex-ci.yml"
+      - ".github/workflows/gex-daily-eod.yml"
   pull_request:
     branches:
       - main
