@@ -38,13 +38,23 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Check downloader syntax
-        run: python -m py_compile gex/fetch_nse_eod.py
+      - name: Check downloader and parser syntax
+        run: python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py
+
+      - name: Test strict parser validation
+        run: python gex/test-parser.py
 
       - name: Test official NSE EOD source download and validation
         run: python gex/fetch_nse_eod.py
 
-      - name: Preserve test source files and status
+      - name: Run strict normalizer diagnostic
+        if: success()
+        continue-on-error: true
+        run: |
+          TRADE_DATE=$(python -c "import json; print(json.load(open('gex/data/latest-source-status.json'))['trade_date'])")
+          python gex/parse_nse_eod.py --trade-date "$TRADE_DATE"
+
+      - name: Preserve source files, status and normalized report
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -52,5 +62,6 @@ jobs:
           path: |
             gex/download/
             gex/data/latest-source-status.json
+            gex/data/latest-options-normalized.json
           if-no-files-found: warn
           retention-days: 7
