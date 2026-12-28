@@ -24,6 +24,9 @@ jobs:
           ref: gex-module-dev
           fetch-depth: 0
 
+      - name: Run GEX engine unit tests
+        run: node gex/test-engine.js
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
