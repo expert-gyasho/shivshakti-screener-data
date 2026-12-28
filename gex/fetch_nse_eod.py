@@ -10,7 +10,8 @@ import csv, gzip, hashlib, io, json, sys, zipfile
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, build_opener, HTTPCookieProcessor\nfrom http.cookiejar import CookieJar
+from urllib.request import Request, build_opener, HTTPCookieProcessor
+from http.cookiejar import CookieJar
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
