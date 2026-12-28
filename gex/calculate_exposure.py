@@ -106,8 +106,17 @@ def build_summary(normalized):
     if normalized.get("status") != "validated":
         raise ValueError("normalized source report is not validated")
     assumptions = normalized.get("assumptions", {})
-    if assumptions.get("oi_unit") != "underlying_quantity (shares/index units)":
+    allowed_oi_units = {
+        "underlying_quantity (shares/index units)",
+        "underlying_quantity (shares/index units; provisional)",
+    }
+    if assumptions.get("oi_unit") not in allowed_oi_units:
         raise ValueError("unexpected OI unit; refusing to calculate")
+    if assumptions.get("oi_unit") == "underlying_quantity (shares/index units; provisional)":
+        if assumptions.get("oi_unit_validation_status") != "provisional_not_independently_confirmed_against_NSE_field_spec":
+            raise ValueError("provisional OI unit must carry explicit validation status")
+        if not assumptions.get("oi_unit_validation_note"):
+            raise ValueError("provisional OI unit must carry a validation note")
     if assumptions.get("lot_size_applied_to_exposure") is not False:
         raise ValueError("lot-size exposure convention is not validated")
     rate = float(assumptions["risk_free_rate"])
