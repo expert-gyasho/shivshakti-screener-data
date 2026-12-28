@@ -126,6 +126,8 @@ def build_summary(normalized):
             "normalized_option_rows": normalized["option_rows_accepted"],
             "rejected_option_rows": normalized["option_rows_rejected"],
             "contract_master_expiry_warning_rows": normalized["contract_master_expiry_warning_rows"],
+            "oi_lot_multiple_warning_rows": normalized.get("oi_lot_multiple_warning_rows", 0),
+            "oi_lot_multiple_warning_by_symbol": normalized.get("oi_lot_multiple_warning_by_symbol", {}),
         },
         "assumptions": {
             "risk_free_rate": rate,
