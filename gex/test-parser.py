@@ -1,11 +1,39 @@
 import unittest
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
-from parse_nse_eod import epoch_date, implied_vol, normalize
+from parse_nse_eod import epoch_date, implied_vol, normalize, build_futures_implied_carry
 
 IST=ZoneInfo("Asia/Kolkata")
 
 class ParserTests(unittest.TestCase):
+    def test_futures_implied_carry_uses_same_expiry_liquid_contract(self):
+        trade_date=date(2026,12,1)
+        expiry=date(2027,1,1)
+        days=(expiry-trade_date).days
+        expected_q=0.03
+        spot=100.0
+        futures_price=spot*__import__("math").exp((0.06-expected_q)*days/365.0)
+        rows=[{"FinInstrmTp":"STF","TckrSymb":"ABC","XpryDt":expiry.isoformat(),
+               "TtlTradgVol":"50","OpnIntrst":"100","UndrlygPric":str(spot),
+               "SttlmPric":str(futures_price),"ClsPric":str(futures_price)}]
+        carry,diagnostics=build_futures_implied_carry(rows,trade_date)
+        self.assertIn(("ABC",expiry),carry)
+        self.assertAlmostEqual(carry[("ABC",expiry)]["dividend_yield"],expected_q,places=8)
+        self.assertEqual(diagnostics["accepted_expiries"],1)
+
+    def test_futures_carry_rejects_near_expiry_and_illiquid_contracts(self):
+        trade_date=date(2026,12,1)
+        rows=[
+            {"FinInstrmTp":"STF","TckrSymb":"NEAR","XpryDt":"2026-12-10",
+             "TtlTradgVol":"100","OpnIntrst":"100","UndrlygPric":"100","SttlmPric":"100"},
+            {"FinInstrmTp":"STF","TckrSymb":"ILLIQ","XpryDt":"2027-01-01",
+             "TtlTradgVol":"2","OpnIntrst":"100","UndrlygPric":"100","SttlmPric":"100"},
+        ]
+        carry,diagnostics=build_futures_implied_carry(rows,trade_date)
+        self.assertEqual(carry,{})
+        self.assertEqual(diagnostics["rejected"]["expiry_too_near"],1)
+        self.assertEqual(diagnostics["rejected"]["insufficient_futures_activity"],1)
+
     def test_contract_epoch_is_interpreted_as_unix_seconds_for_audit(self):
         stamp=datetime(2027,1,19,15,30,tzinfo=IST).timestamp()
         self.assertEqual(epoch_date(str(stamp)),date(2027,1,19))
