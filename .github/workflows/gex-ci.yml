@@ -67,9 +67,9 @@ jobs:
           python gex/parse_nse_eod.py --trade-date "$TRADE_DATE"
           python gex/calculate_exposure.py
 
-      - name: Run seven-session historical EOD flip-level backtest
+      - name: Run 30-session historical EOD flip-level backtest
         if: github.event_name == 'push' && success()
-        run: python gex/backtest_eod.py --sessions 7
+        run: python gex/backtest_eod.py --sessions 30
 
       - name: Install Chromium browser test dependencies
         run: |
