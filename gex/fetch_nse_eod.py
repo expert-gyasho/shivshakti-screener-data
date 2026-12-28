@@ -97,6 +97,33 @@ def validate_gzip_csv(data: bytes, label: str):
         raise ValueError(f"{label} does not look like a CSV master")
     return {"columns": header, "header_column_count": len(header)}
 
+def validate_delta_csv(data: bytes, trade_date: str):
+    raw = data.decode("utf-8-sig")
+    reader = csv.DictReader(io.StringIO(raw))
+    required = {"Date", "Symbol", "Expiry day", "Strike Price", "Option Type", "Delta Factor"}
+    missing = sorted(required - set(reader.fieldnames or []))
+    if missing:
+        raise ValueError(f"Contract Delta schema missing columns: {missing}")
+    rows = list(reader)
+    if not rows:
+        raise ValueError("Contract Delta report is empty")
+    expected = datetime.strptime(trade_date, "%Y%m%d").strftime("%d-%m-%Y")
+    dates = {str(row.get("Date", "")).strip() for row in rows}
+    if dates != {expected}:
+        raise ValueError(f"Contract Delta trade date mismatch: expected {expected}, got {sorted(dates)[:5]}")
+    for row in rows:
+        kind = str(row.get("Option Type", "")).strip()
+        if kind not in {"CE", "PE", "FF"}:
+            raise ValueError(f"Unexpected Contract Delta option type: {kind}")
+        factor = float(row["Delta Factor"])
+        if not (-1.000001 <= factor <= 1.000001):
+            raise ValueError(f"Contract Delta factor outside [-1,1]: {factor}")
+        if kind in {"CE", "PE"}:
+            datetime.strptime(row["Expiry day"].strip(), "%d-%m-%Y")
+            float(row["Strike Price"])
+    return {"rows": len(rows), "columns": reader.fieldnames,
+            "option_rows": sum(1 for row in rows if row["Option Type"].strip() in {"CE", "PE"})}
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
@@ -130,21 +157,15 @@ def main():
                 delta_name = f"Contract_Delta_{ddmmyyyy}.csv"
                 bhav, bhav_meta = catalogue_file(entries, bhav_name, True)
                 contract, contract_meta = catalogue_file(entries, contract_name, True)
-                delta, delta_meta = catalogue_file(entries, delta_name, False)
+                delta, delta_meta = catalogue_file(entries, delta_name, True)
                 bhav_check = validate_bhavcopy(bhav, ymd)
                 contract_check = validate_gzip_csv(contract, "Contract Master")
-                delta_check = None
-                if delta:
-                    rows = list(csv.reader(io.StringIO(delta.decode("utf-8-sig"))))
-                    if len(rows) < 2:
-                        raise ValueError("Contract Delta report is empty")
-                    delta_check = {"rows": len(rows)-1, "columns": rows[0]}
+                delta_check = validate_delta_csv(delta, ymd)
                 files = [
                     ("bhavcopy.zip", bhav, bhav_meta),
                     ("contract-master.csv.gz", contract, contract_meta),
                 ]
-                if delta:
-                    files.append(("contract-delta.csv", delta, delta_meta))
+                files.append(("contract-delta.csv", delta, delta_meta))
                 records = []
                 for filename, data, metadata in files:
                     (OUT / filename).write_bytes(data)
