@@ -65,7 +65,7 @@ def catalogue_file(entries, expected_name: str, required: bool = True):
         return None, None
     url, metadata = matches[0]
     parsed = urlparse(url)
-    if parsed.scheme != "https" or parsed.hostname not in {"nsearchives.nseindia.com", "archives.nseindia.com"}:
+    if parsed.scheme != "https" or parsed.hostname not in {"nsearchives.nseindia.com", "archives.nseindia.com", "nsearchives.nseindia.in"}:
         raise ValueError(f"Unexpected NSE report URL in catalogue: {url}")
     return request_bytes(url), {"url": url, "file_key": metadata.get("fileKey"),
                                 "trading_date": metadata.get("tradingDate")}
