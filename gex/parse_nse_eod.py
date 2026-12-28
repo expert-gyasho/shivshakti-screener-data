@@ -133,10 +133,10 @@ def normalize(bhav_rows, contracts, trade_date, contract_deltas):
             master_lot = int(num(contract,"NewBrdLotQty"))
             if lot <= 0 or master_lot <= 0 or lot != master_lot:
                 raise ValueError(f"lot-size mismatch: Bhavcopy {lot}, master {master_lot}")
-            oi = int(num(row,"OpnIntrst"))
+            oi_underlying_quantity = int(num(row,"OpnIntrst"))
             spot = num(row,"UndrlygPric")
             premium = next((float(row[k]) for k in PRICE_FIELDS if row.get(k) and float(row[k]) > 0), 0.0)
-            if oi <= 0:
+            if oi_underlying_quantity <= 0:
                 raise ValueError("zero open interest")
             if premium <= 0 or spot <= 0 or strike <= 0:
                 raise ValueError("invalid premium, spot or strike")
@@ -166,9 +166,12 @@ def normalize(bhav_rows, contracts, trade_date, contract_deltas):
                 "contract_master_expiry_decoded": master_exp.isoformat() if master_exp else None,
                 "contract_master_expiry_warning": master_expiry_warning,
                 "strike": strike, "option_type": row["OptnTp"],
-                "oi_contracts": oi, "lot_size": lot, "underlying_quantity": oi*lot,
+                "oi_source_unit": "underlying_quantity",
+                "oi_underlying_quantity": oi_underlying_quantity,
+                "oi_contracts_equivalent": oi_underlying_quantity/lot,
+                "lot_size": lot, "underlying_quantity": oi_underlying_quantity,
                 "ncl_clearing_delta_factor": clearing_delta,
-                "gross_delta_equivalent_quantity": oi*lot*abs(clearing_delta),
+                "gross_delta_equivalent_quantity": oi_underlying_quantity*abs(clearing_delta),
                 "spot": spot, "option_price": premium,
                 "option_price_source": "settlement" if row.get("SttlmPric") and float(row["SttlmPric"]) > 0 else "close",
                 "time_years": years, "implied_volatility": iv,
@@ -198,7 +201,8 @@ def main():
             "option_rows_accepted":len(accepted),"option_rows_rejected":len(rejected),
             "contract_master_expiry_warning_rows":sum(1 for x in accepted if x.get("contract_master_expiry_warning")),
             "gross_delta_equivalent_quantity":sum(x["gross_delta_equivalent_quantity"] for x in accepted),
-            "assumptions":{"oi_unit":"contracts","lot_size_applied_once":True,
+            "assumptions":{"oi_unit":"underlying_quantity (shares/index units)","lot_size_applied_to_exposure":False,
+              "lot_size_used_only_for_contract_equivalent_display":True,
               "premium_priority":list(PRICE_FIELDS),"risk_free_rate":RISK_FREE_RATE,
               "dividend_yield":DIVIDEND_YIELD,"expiry_time_ist":"15:30",
               "expiry_authority":"Bhavcopy, independently cross-checked against same-date NCL Contract Delta",
