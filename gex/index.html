@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1220">
+<title>Shivshakti Trader — GEX / Delta Flip</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#111b2b;--line:#25354a;--text:#e8eef7;--muted:#8fa1b8;--green:#42d392;--amber:#f4bd55;--red:#ff7474;--blue:#6ea8fe}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif}
+header{padding:18px 26px;border-bottom:1px solid var(--line);background:#0d1625;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.brand{font-weight:800;letter-spacing:.3px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:1.3px}
+a{color:#9cebd0;text-decoration:none}main{max-width:1250px;margin:auto;padding:28px 22px 50px}
+h1{font-size:25px;margin:5px 0}.muted{color:var(--muted)}.eyebrow{font-size:11px;color:var(--blue);letter-spacing:1.3px;text-transform:uppercase;font-weight:700}
+.notice{padding:13px 15px;border:1px solid #685634;background:#302817;color:#f4d28b;border-radius:10px;margin:18px 0}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+.card span{display:block;color:var(--muted);font-size:11px}.card strong{display:block;font-size:20px;margin-top:8px}
+.panel{margin-top:15px}.panel h2{font-size:16px;margin:0 0 5px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+input,select,button{background:#162337;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}
+button{background:#147d68;border:0;font-weight:700;cursor:pointer}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px;border-top:1px solid var(--line);font-size:12px}
+th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,1fr)}header{padding:15px;flex-wrap:wrap}main{padding:22px 14px}}
+</style>
+</head>
+<body>
+<header><div class="brand">SHIVSHAKTI TRADER<small>GEX & DELTA FLIP LAB</small></div><a href="../index.html">← Existing Equity Screener</a></header>
+<main>
+<div class="eyebrow">Independent options analytics module</div>
+<h1>GEX / Delta Flip Scanner</h1>
+<p class="muted">Separate development workspace. The existing equity screener and its data pipeline are not changed.</p>
+<div class="notice"><strong>Data not loaded.</strong> This module will show calculated levels only after a date-matched NSE options dataset and matching contract metadata pass validation. No sample levels are displayed as market facts.</div>
+<div class="grid">
+<div class="card"><span>Underlying</span><strong id="underlying">—</strong></div>
+<div class="card"><span>Gamma Flip</span><strong id="gammaFlip">—</strong></div>
+<div class="card"><span>Delta Flip</span><strong id="deltaFlip">—</strong></div>
+<div class="card"><span>Data quality</span><strong id="quality">Not checked</strong></div>
+</div>
+<section class="panel">
+<h2>Input & validation</h2>
+<p class="muted">Choose a dated NSE F&O bhavcopy and its matching contract master. Files are processed locally in this browser; no upload is performed.</p>
+<div class="controls">
+<label>Options bhavcopy <input id="bhavcopy" type="file" accept=".csv,.zip,.gz"></label>
+<label>Contract master <input id="contracts" type="file" accept=".csv,.zip,.gz"></label>
+<button id="validate" type="button">Validate inputs</button>
+</div>
+<p id="status" class="muted" aria-live="polite">Waiting for files.</p>
+</section>
+<section class="panel">
+<h2>Model assumptions</h2>
+<p class="muted">The eventual output will disclose OI convention, call/put positioning scenario, IV inversion method, risk-free rate, expiry timestamp, and close-versus-settlement choice. OI-derived exposure is an estimate, not confirmed dealer positioning.</p>
+<table><thead><tr><th>Metric</th><th>Definition</th><th>Validation rule</th></tr></thead><tbody>
+<tr><td>DEX</td><td>Aggregate option delta exposure</td><td>OI units and lot size applied exactly once</td></tr>
+<tr><td>GEX</td><td>Aggregate option gamma exposure</td><td>Gamma recalculated across underlying price grid</td></tr>
+<tr><td>Delta Flip</td><td>Zero-crossing of net DEX curve</td><td>Report every crossing, if multiple</td></tr>
+<tr><td>Gamma Flip</td><td>Zero-crossing of net GEX curve</td><td>Report every crossing, if multiple</td></tr>
+</tbody></table>
+</section>
+</main>
+<script src="./gex-engine.js"></script>
+<script>
+document.getElementById('validate').addEventListener('click',()=>{
+ const a=document.getElementById('bhavcopy').files[0],b=document.getElementById('contracts').files[0];
+ const s=document.getElementById('status');
+ if(!a||!b){s.textContent='Select both the options bhavcopy and matching contract master.';return;}
+ s.textContent='Files selected: '+a.name+' ('+a.size+' bytes), '+b.name+' ('+b.size+' bytes). Parser and schema validation are the next implementation step; no levels have been calculated.';
+});
+</script>
+</body></html>
