@@ -17,7 +17,7 @@ class ParserTests(unittest.TestCase):
     def test_bhavcopy_expiry_is_authoritative_and_master_difference_is_flagged(self):
         bhav=[{"FinInstrmId":"1","TckrSymb":"ABC","XpryDt":"2027-01-19",
                "StrkPric":"100","OptnTp":"CE","OpnIntrst":"10",
-               "UndrlygPric":"100","NewBrdLotQty":"50","SttlmPric":"5","ClsPric":"5"}]
+               "UndrlygPric":"100","NewBrdLotQty":"50","SttlmPric":"10","ClsPric":"10"}]
         master={"1":{"FinInstrmId":"1","TckrSymb":"ABC",
                "XpryDt":str(datetime(2026,1,19,15,30,tzinfo=IST).timestamp()),
                "StrkPric":"10000","OptnTp":"CE","NewBrdLotQty":"50","FinInstrmNm":"OPTSTK"}}
