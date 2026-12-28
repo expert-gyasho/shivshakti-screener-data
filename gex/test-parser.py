@@ -14,7 +14,7 @@ class ParserTests(unittest.TestCase):
         vol=implied_vol(10.4506,100,100,1,0.05,"CE")
         self.assertAlmostEqual(vol,0.2,places=3)
 
-    def test_expiry_mismatch_is_rejected_not_guessed(self):
+    def test_bhavcopy_expiry_is_authoritative_and_master_difference_is_flagged(self):
         bhav=[{"FinInstrmId":"1","TckrSymb":"ABC","XpryDt":"2027-01-19",
                "StrkPric":"100","OptnTp":"CE","OpnIntrst":"10",
                "UndrlygPric":"100","NewBrdLotQty":"50","SttlmPric":"5","ClsPric":"5"}]
@@ -22,8 +22,9 @@ class ParserTests(unittest.TestCase):
                "XpryDt":str(datetime(2026,1,19,15,30,tzinfo=IST).timestamp()),
                "StrkPric":"10000","OptnTp":"CE","NewBrdLotQty":"50","FinInstrmNm":"OPTSTK"}}
         accepted,rejected=normalize(bhav,master,date(2026,1,1))
-        self.assertEqual(accepted,[])
-        self.assertIn("expiry mismatch",rejected[0]["reason"])
+        self.assertEqual(len(accepted),1)
+        self.assertEqual(rejected,[])
+        self.assertIn("contract-master expiry differs",accepted[0]["contract_master_expiry_warning"])
 
 if __name__=="__main__":
     unittest.main()
