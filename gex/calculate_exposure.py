@@ -137,6 +137,7 @@ def build_summary(normalized):
             "contract_master_expiry_warning_rows": normalized["contract_master_expiry_warning_rows"],
             "oi_lot_multiple_warning_rows": normalized.get("oi_lot_multiple_warning_rows", 0),
             "oi_lot_multiple_warning_by_symbol": normalized.get("oi_lot_multiple_warning_by_symbol", {}),
+            "dividend_yield_diagnostics": normalized.get("dividend_yield_diagnostics", {}),
         },
         "assumptions": {
             "risk_free_rate": rate,
