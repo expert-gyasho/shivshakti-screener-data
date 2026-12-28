@@ -68,7 +68,7 @@ jobs:
           python gex/calculate_exposure.py
 
       - name: Run 30-session historical EOD flip-level backtest
-        if: github.event_name == 'push' && success()
+        if: always() && github.event_name == 'push'
         run: python gex/backtest_eod.py --sessions 30
 
       - name: Install Chromium browser test dependencies
