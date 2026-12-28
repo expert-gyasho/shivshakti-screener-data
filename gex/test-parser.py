@@ -16,7 +16,7 @@ class ParserTests(unittest.TestCase):
 
     def fixture(self, delta=0.52):
         bhav=[{"FinInstrmId":"1","TckrSymb":"ABC","XpryDt":"2027-01-19",
-               "StrkPric":"100","OptnTp":"CE","OpnIntrst":"10",
+               "StrkPric":"100","OptnTp":"CE","OpnIntrst":"500",
                "UndrlygPric":"100","NewBrdLotQty":"50","SttlmPric":"10","ClsPric":"10"}]
         master={"1":{"FinInstrmId":"1","TckrSymb":"ABC",
                "XpryDt":str(datetime(2017,1,19,15,30,tzinfo=IST).timestamp()),
@@ -31,6 +31,8 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(rejected,[])
         self.assertEqual(accepted[0]["expiry"],"2027-01-19")
         self.assertIn("Bhavcopy and NCL Delta agree",accepted[0]["contract_master_expiry_warning"])
+        self.assertEqual(accepted[0]["oi_underlying_quantity"],500)
+        self.assertEqual(accepted[0]["oi_contracts_equivalent"],10)
         self.assertAlmostEqual(accepted[0]["gross_delta_equivalent_quantity"],260.0)
 
     def test_missing_ncl_delta_blocks_option_row(self):
