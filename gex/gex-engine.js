@@ -37,7 +37,7 @@
     if(positionSign!==1&&positionSign!==-1) throw new Error('positionSign must be +1 or -1; state the positioning scenario');
     return positionSign;
   }
-  // DEX convention: currency exposure for a 1-unit underlying move.
+  // DEX convention: currency delta notional (spot × delta × underlying quantity).
   function dexExposure({delta,oi,lotSize,spot,oiUnit,positionSign}){
     if(!Number.isFinite(delta)||!Number.isFinite(spot)||spot<=0) throw new Error('Invalid delta or spot');
     return signedPosition(positionSign)*delta*underlyingQuantity({oi,lotSize,oiUnit})*spot;
