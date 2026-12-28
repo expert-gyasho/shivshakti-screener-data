@@ -39,7 +39,14 @@ def fetch(url: str) -> bytes:
 
 
 def parse_participant_report(raw: bytes) -> dict[str, float]:
-    reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
+    records = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"))))
+    header_index = next(
+        (i for i, row in enumerate(records) if any(cell.strip() == "Client Type" for cell in row)),
+        None,
+    )
+    if header_index is None:
+        raise ValueError(f"Could not locate Participant OI header row; preview={raw[:500]!r}")
+    headers = [cell.strip() for cell in records[header_index]]
     required = {
         "Client Type",
         "Option Index Call Long", "Option Index Call Short",
@@ -47,10 +54,15 @@ def parse_participant_report(raw: bytes) -> dict[str, float]:
         "Option Stock Call Long", "Option Stock Call Short",
         "Option Stock Put Long", "Option Stock Put Short",
     }
-    missing = required - set(reader.fieldnames or [])
+    missing = required - set(headers)
     if missing:
-        raise ValueError(f"Participant OI schema missing {sorted(missing)}; headers={reader.fieldnames!r}; preview={raw[:500]!r}")
-    rows = list(reader)
+        raise ValueError(f"Participant OI schema missing {sorted(missing)}; headers={headers!r}")
+    rows = []
+    for values in records[header_index + 1:]:
+        if not values or not any(value.strip() for value in values):
+            continue
+        values = values + [""] * max(0, len(headers) - len(values))
+        rows.append({headers[i]: values[i].strip() for i in range(len(headers))})
     participant_rows = [
         row for row in rows
         if row.get("Client Type", "").strip().lower() in {"client", "dii", "fii", "pro"}
@@ -67,7 +79,6 @@ def parse_participant_report(raw: bytes) -> dict[str, float]:
                 key = f"Option {bucket} {side} {direction}"
                 totals[key] = sum(float(row[key].replace(",", "")) for row in participant_rows)
     return totals
-
 
 def main() -> None:
     bhav_bytes = fetch(BHAV_URL)
