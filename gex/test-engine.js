@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const GEX = require("./gex-engine.js");
+const GEX = require("./gex-engine.js").ShivshaktiGex;
 
 const call = GEX.greeks({spot:100,strike:100,rate:0.05,volatility:0.2,timeYears:1,type:"CE"});
 const put = GEX.greeks({spot:100,strike:100,rate:0.05,volatility:0.2,timeYears:1,type:"PE"});
