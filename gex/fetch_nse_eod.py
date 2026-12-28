@@ -15,6 +15,17 @@ from http.cookiejar import CookieJar
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
+SESSION = build_opener(HTTPCookieProcessor(CookieJar()))
+
+
+def warm_nse_session():
+    for home in ("https://www.nseindia.com/", "https://www.nseindia.in/"):
+        try:
+            req = Request(home, headers=HEADERS)
+            with SESSION.open(req, timeout=30) as response:
+                response.read(1024)
+        except Exception as exc:
+            print(f"Session warm-up warning for {home}: {exc}", file=sys.stderr)
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "gex" / "download"
 MANIFEST = ROOT / "gex" / "data" / "latest-source-status.json"
@@ -24,7 +35,7 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chr
 
 def fetch(url: str) -> bytes:
     req = Request(url, headers=HEADERS)
-    with urlopen(req, timeout=45) as response:
+    with SESSION.open(req, timeout=45) as response:
         data = response.read()
         if not data:
             raise ValueError("Empty response")
