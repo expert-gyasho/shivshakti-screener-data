@@ -10,62 +10,166 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif}
 header{padding:18px 26px;border-bottom:1px solid var(--line);background:#0d1625;display:flex;justify-content:space-between;gap:12px;align-items:center}
 .brand{font-weight:800;letter-spacing:.3px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:1.3px}
-a{color:#9cebd0;text-decoration:none}main{max-width:1250px;margin:auto;padding:28px 22px 50px}
+a{color:#9cebd0;text-decoration:none}main{max-width:1300px;margin:auto;padding:28px 22px 50px}
 h1{font-size:25px;margin:5px 0}.muted{color:var(--muted)}.eyebrow{font-size:11px;color:var(--blue);letter-spacing:1.3px;text-transform:uppercase;font-weight:700}
 .notice{padding:13px 15px;border:1px solid #685634;background:#302817;color:#f4d28b;border-radius:10px;margin:18px 0}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0}
+.notice.ok{border-color:#286c56;background:#102b25;color:#9cebd0}.notice.bad{border-color:#713b42;background:#311b22;color:#ffb4b4}
+.grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:18px 0}
 .card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
-.card span{display:block;color:var(--muted);font-size:11px}.card strong{display:block;font-size:20px;margin-top:8px}
+.card span{display:block;color:var(--muted);font-size:11px}.card strong{display:block;font-size:19px;margin-top:8px;overflow-wrap:anywhere}
 .panel{margin-top:15px}.panel h2{font-size:16px;margin:0 0 5px}
-.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
-input,select,button{background:#162337;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit}
-button{background:#147d68;border:0;font-weight:700;cursor:pointer}
-table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px;border-top:1px solid var(--line);font-size:12px}
+.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;align-items:end}
+label{display:grid;gap:5px;color:var(--muted);font-size:12px}
+select,button{background:#162337;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font:inherit;min-width:220px}
+button{background:#147d68;border:0;font-weight:700;cursor:pointer;min-width:auto}
+table{width:100%;border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:10px;border-top:1px solid var(--line);font-size:12px;white-space:nowrap}
 th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
-@media(max-width:760px){.grid{grid-template-columns:repeat(2,1fr)}header{padding:15px;flex-wrap:wrap}main{padding:22px 14px}}
+.table-wrap{overflow:auto}.pill{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:2px 8px;color:var(--muted);font-size:11px}
+.small{font-size:12px}.foot{margin-top:18px;color:var(--muted);font-size:11px}
+@media(max-width:950px){.grid{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:600px){.grid{grid-template-columns:repeat(2,1fr)}header{padding:15px;flex-wrap:wrap}main{padding:22px 14px}}
 </style>
 </head>
 <body>
-<header><div class="brand">SHIVSHAKTI TRADER<small>GEX & DELTA FLIP LAB</small></div><a href="../index.html">← Existing Equity Screener</a></header>
+<header><div class="brand">SHIVSHAKTI TRADER<small>GEX & DELTA FLIP LAB · DAILY EOD</small></div><a href="../index.html">← Existing Equity Screener</a></header>
 <main>
 <div class="eyebrow">Independent options analytics module</div>
 <h1>GEX / Delta Flip Scanner</h1>
-<p class="muted">Separate development workspace. The existing equity screener and its data pipeline are not changed.</p>
-<div class="notice"><strong>Data not loaded.</strong> This module will show calculated levels only after a date-matched NSE options dataset and matching contract metadata pass validation. No sample levels are displayed as market facts.</div>
-<div class="grid">
-<div class="card"><span>Underlying</span><strong id="underlying">—</strong></div>
-<div class="card"><span>Gamma Flip</span><strong id="gammaFlip">—</strong></div>
-<div class="card"><span>Delta Flip</span><strong id="deltaFlip">—</strong></div>
-<div class="card"><span>Data quality</span><strong id="quality">Not checked</strong></div>
-</div>
-<section class="panel">
-<h2>Input & validation</h2>
-<p class="muted">Choose a dated NSE F&O bhavcopy and its matching contract master. Files are processed locally in this browser; no upload is performed.</p>
+<p class="muted">Automatic NSE end-of-day data. No daily manual file upload. Existing equity scanner remains separate.</p>
+<div id="notice" class="notice">Checking the latest verified EOD dataset…</div>
 <div class="controls">
-<label>Options bhavcopy <input id="bhavcopy" type="file" accept=".csv,.zip,.gz"></label>
-<label>Contract master <input id="contracts" type="file" accept=".csv,.zip,.gz"></label>
-<button id="validate" type="button">Validate inputs</button>
+<label>Underlying
+<select id="underlying" disabled><option>Waiting for data…</option></select>
+</label>
+<label>Positioning scenario
+<select id="scenario" disabled>
+<option value="long_calls_long_puts">Long calls + long puts</option>
+<option value="long_calls_short_puts">Long calls + short puts</option>
+<option value="short_calls_long_puts">Short calls + long puts</option>
+<option value="short_calls_short_puts">Short calls + short puts</option>
+</select>
+</label>
+<button id="refresh" type="button">Refresh data</button>
 </div>
-<p id="status" class="muted" aria-live="polite">Waiting for files.</p>
+<div class="grid">
+<div class="card"><span>Underlying spot</span><strong id="spot">—</strong></div>
+<div class="card"><span>Delta Flip</span><strong id="deltaFlip">—</strong></div>
+<div class="card"><span>Gamma Flip</span><strong id="gammaFlip">—</strong></div>
+<div class="card"><span>DEX notional at spot</span><strong id="dex">—</strong></div>
+<div class="card"><span>GEX for 1% move</span><strong id="gex">—</strong></div>
+</div>
+<section class="panel">
+<h2>Underlying-wise daily levels</h2>
+<p class="muted small">All expiries are aggregated. Select a row to inspect that underlying. Flip levels are zero crossings inside the tested 80%–120% spot grid.</p>
+<div class="table-wrap">
+<table><thead><tr><th>Symbol</th><th>Spot</th><th>Delta Flip</th><th>Gamma Flip</th><th>DEX notional</th><th>GEX / 1%</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="7" class="muted">Waiting for data…</td></tr></tbody></table>
+</div>
 </section>
 <section class="panel">
-<h2>Model assumptions</h2>
-<p class="muted">The eventual output will disclose OI convention, call/put positioning scenario, IV inversion method, risk-free rate, expiry timestamp, and close-versus-settlement choice. OI-derived exposure is an estimate, not confirmed dealer positioning.</p>
-<table><thead><tr><th>Metric</th><th>Definition</th><th>Validation rule</th></tr></thead><tbody>
-<tr><td>DEX</td><td>Aggregate option delta exposure</td><td>OI units and lot size applied exactly once</td></tr>
-<tr><td>GEX</td><td>Aggregate option gamma exposure</td><td>Gamma recalculated across underlying price grid</td></tr>
-<tr><td>Delta Flip</td><td>Zero-crossing of net DEX curve</td><td>Report every crossing, if multiple</td></tr>
-<tr><td>Gamma Flip</td><td>Zero-crossing of net GEX curve</td><td>Report every crossing, if multiple</td></tr>
-</tbody></table>
+<h2>Data quality & model assumptions</h2>
+<p id="quality" class="muted">Not checked.</p>
+<p id="assumptions" class="muted small">Model assumptions will appear after the data is loaded.</p>
 </section>
+<p class="foot">GEX/DEX values are model estimates from aggregate open interest. NSE data does not disclose whether dealers are long or short. The selected call/put signs are scenarios, not confirmed dealer positions. NCL clearing Delta Factor is a separate futures-equivalent/composite delta and is not used as Black–Scholes spot gamma.</p>
 </main>
-<script src="./gex-engine.js"></script>
 <script>
-document.getElementById('validate').addEventListener('click',()=>{
- const a=document.getElementById('bhavcopy').files[0],b=document.getElementById('contracts').files[0];
- const s=document.getElementById('status');
- if(!a||!b){s.textContent='Select both the options bhavcopy and matching contract master.';return;}
- s.textContent='Files selected: '+a.name+' ('+a.size+' bytes), '+b.name+' ('+b.size+' bytes). Parser and schema validation are the next implementation step; no levels have been calculated.';
-});
+(() => {
+"use strict";
+const $ = id => document.getElementById(id);
+let summary = null;
+let sourceStatus = null;
+const scenarioNames = {
+  long_calls_long_puts:"Long calls + long puts",
+  long_calls_short_puts:"Long calls + short puts",
+  short_calls_long_puts:"Short calls + long puts",
+  short_calls_short_puts:"Short calls + short puts"
+};
+function compact(value){
+  if(value===null||value===undefined||!Number.isFinite(Number(value))) return "—";
+  return new Intl.NumberFormat("en-IN",{notation:"compact",maximumFractionDigits:2}).format(Number(value));
+}
+function levelText(levels){
+  return levels && levels.length ? levels.map(x=>Number(x).toLocaleString("en-IN",{maximumFractionDigits:2})).join(", ") : "No crossing in grid";
+}
+function selectedRecord(){
+  if(!summary) return null;
+  return summary.underlyings[$("underlying").value] || null;
+}
+function render(){
+  const symbol=$("underlying").value;
+  const item=selectedRecord();
+  if(!item){$("spot").textContent="—";$("deltaFlip").textContent="—";$("gammaFlip").textContent="—";$("dex").textContent="—";$("gex").textContent="—";return;}
+  $("spot").textContent=Number(item.spot).toLocaleString("en-IN",{maximumFractionDigits:2});
+  if(item.status!=="computed"){
+    $("deltaFlip").textContent="Blocked";$("gammaFlip").textContent="Blocked";$("dex").textContent="—";$("gex").textContent="—";return;
+  }
+  const scenario=item.scenarios[$("scenario").value];
+  $("deltaFlip").textContent=levelText(scenario.delta_flip_levels);
+  $("gammaFlip").textContent=levelText(scenario.gamma_flip_levels);
+  $("dex").textContent=compact(scenario.dex_at_spot);
+  $("gex").textContent=compact(scenario.gex_at_spot);
+  document.querySelectorAll("#rows tr[data-symbol]").forEach(tr=>tr.style.background=tr.dataset.symbol===symbol?"#1b2a3f":"");
+}
+function renderTable(){
+  const body=$("rows");body.replaceChildren();
+  if(!summary) return;
+  const scenarioKey=$("scenario").value;
+  for(const [symbol,item] of Object.entries(summary.underlyings)){
+    const tr=document.createElement("tr");tr.dataset.symbol=symbol;tr.tabIndex=0;tr.style.cursor="pointer";
+    const scenario=item.scenarios?.[scenarioKey];
+    const values=[symbol,Number(item.spot).toLocaleString("en-IN",{maximumFractionDigits:2}),
+      item.status==="computed"?levelText(scenario.delta_flip_levels):"—",
+      item.status==="computed"?levelText(scenario.gamma_flip_levels):"—",
+      item.status==="computed"?compact(scenario.dex_at_spot):"—",
+      item.status==="computed"?compact(scenario.gex_at_spot):"—",
+      item.status==="computed"?"Computed":item.status];
+    for(const value of values){const td=document.createElement("td");td.textContent=value;tr.appendChild(td);}
+    const choose=()=>{$("underlying").value=symbol;render();};
+    tr.addEventListener("click",choose);
+    tr.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();choose();}});
+    body.appendChild(tr);
+  }
+  render();
+}
+async function load(){
+  $("notice").className="notice";$("notice").textContent="Loading the latest verified EOD summary…";
+  try{
+    const [sumRes,statusRes]=await Promise.all([
+      fetch("./data/latest-gex-summary.json",{cache:"no-store"}),
+      fetch("./data/latest-source-status.json",{cache:"no-store"})
+    ]);
+    if(!sumRes.ok||!statusRes.ok) throw new Error("Daily summary has not been published yet.");
+    const [sum,status]=await Promise.all([sumRes.json(),statusRes.json()]);
+    if(sum.status!=="scenario_estimates_only"||status.processing_status!=="computed"||sum.trade_date!==status.trade_date)
+      throw new Error("Latest EOD pipeline is blocked or the summary does not match the source date.");
+    summary=sum;sourceStatus=status;
+    const symbols=Object.keys(summary.underlyings).sort();
+    $("underlying").replaceChildren();
+    for(const symbol of symbols){const option=document.createElement("option");option.value=symbol;option.textContent=symbol;$("underlying").appendChild(option);}
+    $("underlying").disabled=false;$("scenario").disabled=false;
+    $("notice").className="notice ok";
+    $("notice").textContent="Verified EOD scenario summary · "+summary.trade_date+" · "+symbols.length+" underlyings · generated "+(status.summary_generated_at_ist||"time unavailable");
+    $("quality").textContent="Accepted option rows: "+summary.source_quality.normalized_option_rows.toLocaleString("en-IN")+
+      " · Rejected rows: "+summary.source_quality.rejected_option_rows.toLocaleString("en-IN")+
+      " · Contract Master expiry audit warnings: "+summary.source_quality.contract_master_expiry_warning_rows.toLocaleString("en-IN")+
+      " · Computed underlyings: "+symbols.length+".";
+    $("assumptions").textContent="Risk-free rate: "+(summary.assumptions.risk_free_rate*100).toFixed(2)+
+      "% · OI unit: "+summary.assumptions.oi_unit+" · Grid: 80%–120% spot · IV/time held constant over each scenario grid · Scenario: "+scenarioNames[$("scenario").value]+
+      ". Dividend yield is currently a zero-yield simplification.";
+    renderTable();
+  }catch(err){
+    summary=null;sourceStatus=null;
+    $("notice").className="notice bad";$("notice").textContent=err.message;
+    $("quality").textContent="No current verified summary is available. Previous output is not shown as current data.";
+    $("rows").innerHTML='<tr><td colspan="7" class="muted">No verified EOD data.</td></tr>';
+    $("underlying").disabled=true;$("scenario").disabled=true;
+  }
+}
+$("underlying").addEventListener("change",render);
+$("scenario").addEventListener("change",()=>{renderTable();});
+$("refresh").addEventListener("click",load);
+load();
+})();
 </script>
-</body></html>
+</body>
+</html>
