@@ -65,8 +65,8 @@ def main() -> None:
                 raise AssertionError("Underlying selector count does not match summary")
             if SUMMARY["trade_date"] not in page.locator("#notice").inner_text():
                 raise AssertionError("Verified trade date is missing from the dashboard notice")
-            if "OI unit convention is provisional" not in page.locator("#quality").inner_text():
-                raise AssertionError("Provisional OI caveat is missing from the quality panel")
+            if "OI unit empirically reconciled against official NSE participant-wise OI" not in page.locator("#quality").inner_text():
+                raise AssertionError("Empirical OI reconciliation notice is missing from the quality panel")
 
             page.locator('tr[data-symbol="NIFTY"]').click()
             if page.locator("#underlying").input_value() != "NIFTY":
@@ -89,7 +89,7 @@ def main() -> None:
         print(
             "Chromium dashboard smoke test passed: "
             f"{expected} underlyings rendered, row selection and scenario changes work, "
-            "provisional OI warning is visible, and blocked data clears stale output."
+            "empirical OI reconciliation notice is visible, and blocked data clears stale output."
         )
     finally:
         server.terminate()
