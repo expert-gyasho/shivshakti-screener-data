@@ -81,7 +81,8 @@ def main():
     for old_file in OUT.iterdir():
         if old_file.is_file():
             old_file.unlink()
-    warm_nse_session()\n    now = datetime.now(IST)
+    warm_nse_session()
+    now = datetime.now(IST)
     # Try today and the preceding 6 calendar days. This naturally skips weekends
     # and exchange holidays without relying on a third-party trading calendar.
     candidates = [now.date() - timedelta(days=i) for i in range(7)]
