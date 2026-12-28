@@ -14,7 +14,7 @@ class ParserTests(unittest.TestCase):
         vol=implied_vol(10.4506,100,100,1,0.05,"CE")
         self.assertAlmostEqual(vol,0.2,places=3)
         with self.assertRaisesRegex(ValueError, "numerical boundary"):
-            implied_vol(10.0,100,90,0.01,0.06,"CE")
+            implied_vol(10.053983803239518,100,90,0.01,0.06,"CE")
 
     def fixture(self, delta=0.52):
         bhav=[{"FinInstrmId":"1","TckrSymb":"ABC","XpryDt":"2027-01-19",
