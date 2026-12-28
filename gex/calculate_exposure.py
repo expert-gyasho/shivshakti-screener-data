@@ -132,7 +132,9 @@ def build_summary(normalized):
         "assumptions": {
             "risk_free_rate": rate,
             "dividend_yield": "per-row value; zero is currently a simplifying assumption",
-            "oi_unit": "underlying shares/index units; lot size not multiplied again",
+            "oi_unit": "underlying shares/index units; provisional and not independently confirmed against an authoritative NSE field specification; lot size not multiplied again",
+            "oi_unit_validation_status": assumptions.get("oi_unit_validation_status", "not_provided"),
+            "oi_unit_validation_note": assumptions.get("oi_unit_validation_note", "Source OI unit remains to be independently confirmed."),
             "ncl_delta_factor": "shown as gross futures-equivalent quantity; not net DEX and not dealer inventory",
             "positioning": "all four long/short call-put sign combinations are shown; none is inferred as actual dealer positioning",
             "grid": {"lower_pct": 0.8, "upper_pct": 1.2, "steps": 81},
