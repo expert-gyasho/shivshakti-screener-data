@@ -9,7 +9,7 @@ class ExposureTests(unittest.TestCase):
                 "gross_delta_equivalent_quantity":500.0}
 
     def test_delta_flip_and_gamma_scenario(self):
-        rows=[self.option("CE"),self.option("PE"),self.option("CE"),self.option("PE"),self.option("CE")]
+        rows=[self.option("CE"),self.option("PE"),self.option("CE"),self.option("PE"),self.option("CE"),self.option("PE")]
         result=calculate_symbol(rows,0.05,steps=401)
         self.assertEqual(result["status"],"computed")
         self.assertEqual(len(result["scenarios"]["long_calls_long_puts"]["delta_flip_levels"]),1)
