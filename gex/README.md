@@ -16,7 +16,7 @@ This directory is an isolated development module. It does not replace or modify 
 
 ## Metric definitions and units
 - Option delta and gamma are Black–Scholes Greeks computed per underlying unit.
-- Contract OI is converted to underlying quantity exactly once: `OI_contracts × lot_size`. If the source OI is already underlying quantity, do not multiply by lot size.
+- In the NSE UDiFF Bhavcopy used here, `OpnIntrst` is underlying shares/index units. Use it directly as quantity; do not multiply by lot size. For display only, estimated contract-equivalent OI is `OpnIntrst ÷ lot_size` (it can be fractional in some rows).
 - DEX convention in the engine: `position_sign × delta × underlying_quantity × spot`; this is currency exposure for a 1-unit underlying move.
 - GEX convention in the engine: `position_sign × gamma × underlying_quantity × spot² × 0.01`; this is currency gamma exposure for a 1% underlying move.
 - `position_sign` must be explicitly +1 or -1 for every row/scenario. It is a modelling assumption, not a fact inferred from NSE OI.
@@ -42,6 +42,7 @@ Scaffold plus unit-tested Greek/exposure functions. No live or historical market
 ## Strict source normalizer (new)
 - `parse_nse_eod.py` joins Bhavcopy to the same-day contract master by `FinInstrmId`.
 - It joins the same-day NSE Clearing `Contract_Delta` file by symbol, expiry, strike and option type. Active-OI rows without a matching clearing delta are rejected.
+- UDiFF `OpnIntrst` is treated as underlying quantity (shares/index units), not lots/contracts. Lot size is not multiplied into the exposure a second time. The 28-Dec-2026 sample has 11,986,763,158 total underlying OI units across active option contracts; estimated lot-equivalent OI is about 18.27 million.
 - Bhavcopy's dated `XpryDt` is the calculation expiry authority and is independently checked against the NCL Contract Delta expiry. In the 28-Dec-2026 sample all 29,432 active-OI option contracts matched the NCL file.
 - The sample Contract Master `XpryDt` decodes to a date exactly 10 years earlier than Bhavcopy for all 42,855 option rows. That field is therefore retained as an audit warning only, not used as the expiry authority. Symbol, instrument ID, option type, strike and lot size remain cross-checked.
 - NCL `Delta Factor` is a clearing-corporation futures-equivalent/composite delta used in the FutEq OI framework. It is stored separately and used for gross delta-equivalent quantity (`OI × lot × abs(delta factor))); it does not reveal dealer long/short positioning, is not a net market DEX, and is not substituted for the Black–Scholes spot delta/gamma used in scenario curves.
