@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout isolated GEX development branch
+      - name: Checkout branch selected for this run
         uses: actions/checkout@v4
         with:
-          ref: gex-module-dev
+          ref: ${{ github.ref_name }}
           fetch-depth: 0
       - name: Run GEX engine unit tests
         run: node gex/test-engine.js
@@ -27,8 +27,9 @@ jobs:
           python-version: "3.11"
       - name: Check parser syntax and unit tests
         run: |
-          python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py
+          python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py gex/calculate_exposure.py
           python gex/test-parser.py
+          python gex/test-exposure.py
       - name: Download and validate NSE EOD files
         run: python gex/fetch_nse_eod.py
       - name: Normalize options and report any blocked rows
@@ -36,7 +37,42 @@ jobs:
         run: |
           TRADE_DATE=$(python -c "import json; print(json.load(open('gex/data/latest-source-status.json'))['trade_date'])")
           python gex/parse_nse_eod.py --trade-date "$TRADE_DATE"
-      - name: Upload raw NSE source files and normalization report (30-day retention)
+          python gex/calculate_exposure.py
+          python - <<'PY'
+          import json
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+          p=Path("gex/data/latest-source-status.json")
+          status=json.loads(p.read_text())
+          summary=json.loads(Path("gex/data/latest-gex-summary.json").read_text())
+          status["processing_status"]="computed"
+          status["summary_underlyings"]=len(summary["underlyings"])
+          status["summary_generated_at_ist"]=datetime.now(ZoneInfo("Asia/Kolkata")).isoformat()
+          p.write_text(json.dumps(status,indent=2))
+          PY
+      - name: Mark current EOD output blocked after any pipeline failure
+        if: failure()
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from pathlib import Path
+          status_path=Path("gex/data/latest-source-status.json")
+          try:
+              status=json.loads(status_path.read_text())
+          except Exception:
+              status={}
+          status["processing_status"]="blocked"
+          status["processing_error"]="Current run failed before a verified GEX summary was produced; inspect workflow logs."
+          status_path.parent.mkdir(parents=True,exist_ok=True)
+          status_path.write_text(json.dumps(status,indent=2))
+          Path("gex/data/latest-gex-summary.json").write_text(json.dumps({
+              "trade_date":status.get("trade_date"),"status":"blocked",
+              "message":"No verified GEX/DEX summary for this run. Check latest-source-status.json and workflow logs."
+          },indent=2))
+          PY
+      - name: Upload raw NSE source files, normalized data and summary (30-day retention)
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -44,17 +80,18 @@ jobs:
           path: |
             gex/download/
             gex/data/latest-options-normalized.json
+            gex/data/latest-gex-summary.json
           if-no-files-found: warn
           retention-days: 30
-      - name: Commit source status manifest to development branch
+      - name: Commit compact EOD status and GEX summary to selected branch
         if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gex/data/latest-source-status.json
+          git add gex/data/latest-source-status.json gex/data/latest-gex-summary.json
           if git diff --cached --quiet; then
             echo "No status change."
           else
             git commit -m "chore(gex): update NSE EOD source status"
-            git push origin HEAD:gex-module-dev
+            git push origin HEAD:${{ github.ref_name }}
           fi
