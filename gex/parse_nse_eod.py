@@ -101,13 +101,16 @@ def implied_vol(price, spot, strike, years, rate, kind):
             return spot*math.exp(-DIVIDEND_YIELD*years)*cdf(d1)-strike*math.exp(-rate*years)*cdf(d2)
         return strike*math.exp(-rate*years)*cdf(-d2)-spot*math.exp(-DIVIDEND_YIELD*years)*cdf(-d1)
     lo, hi = 1e-4, 5.0
-    if price < bs(lo)-0.05 or price > bs(hi)+0.05:
+    if price < bs(lo)-1e-6 or price > bs(hi)+1e-6:
         raise ValueError("option premium outside Black-Scholes inversion bounds")
     for _ in range(100):
         mid=(lo+hi)/2
         if bs(mid) < price: lo=mid
         else: hi=mid
-    return (lo+hi)/2
+    result=(lo+hi)/2
+    if result <= 1.001e-4 or result >= 4.995:
+        raise ValueError("IV solution at numerical boundary; unreliable for gamma")
+    return result
 
 def normalize(bhav_rows, contracts, trade_date, contract_deltas):
     accepted, rejected = [], []
