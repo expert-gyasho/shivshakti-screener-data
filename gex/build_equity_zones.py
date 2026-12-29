@@ -26,7 +26,7 @@ def find_zones(cs, side):
             start+=1; continue
         dep=cs[end]
         if dep["body"]<=50:
-            start=end; continue
+            start=end+1; continue
         demand=dep["close"]>dep["open"]
         if (side=="demand")!=demand:
             start+=1; continue
@@ -60,7 +60,7 @@ def find_zones(cs, side):
           "freshnessScore":freshness,"strengthScore":strength,"baseScore":base_score,
           "score":freshness+strength+base_score,"pattern":("DBR" if prev["close"]<prev["open"] else "RBR") if demand else ("RBD" if prev["close"]>prev["open"] else "DBD"),
           "authentic":not overlap,"state":state,"edgeDistancePct":round(distance,4)})
-        start=end
+        start=end+1
     return zones[-30:]
 
 def main():
