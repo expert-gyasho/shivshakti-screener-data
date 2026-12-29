@@ -61,8 +61,8 @@ def main():
         raise SystemExit("Dashboard must load the compact symbol-level backtest summary")
     if "futures-implied net carry" not in source:
         raise SystemExit("Dashboard must disclose the futures-implied carry proxy and zero fallback")
-    if any(span not in {7, 8} for span in parser.placeholders):
-        raise SystemExit(f"Table placeholder colspan does not match its 7/8-column table: {parser.placeholders}")
+    if any(span not in {6, 7, 8} for span in parser.placeholders):
+        raise SystemExit(f"Table placeholder colspan does not match its 6/7/8-column tables: {parser.placeholders}")
     with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as handle:
         handle.write("\n".join(parser.scripts))
         handle.flush()
