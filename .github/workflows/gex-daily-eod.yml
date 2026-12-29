@@ -28,6 +28,7 @@ jobs:
       - name: Check parser syntax and unit tests
         run: |
           python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py gex/calculate_exposure.py gex/build_equity_zones.py
+          python gex/test-equity-zones.py
           python gex/test-parser.py
           python gex/test-exposure.py
       - name: Download and validate NSE EOD files
