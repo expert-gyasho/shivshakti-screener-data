@@ -54,6 +54,32 @@ def main() -> None:
                 )
 
             page.route("**/gex/data/latest-source-status.json", source_status)
+            backtest_fixture = {
+                "status": "descriptive_level_touch_study",
+                "sessions": [STATUS.get("trade_date", "2026-12-28")],
+                "signal_outcome_transitions": 0,
+                "missing_next_session_price_observations": 0,
+                "symbol_summary_method": "One closest-to-spot flip level per symbol/session.",
+                "symbol_summary": {
+                    "long_calls_long_puts": {
+                        "delta_flip": [{
+                            "symbol": "NIFTY", "observations": 31,
+                            "touch_rate_pct": 48.39,
+                            "median_distance_from_signal_spot_pct": 1.25,
+                            "next_close_above_level_pct": 55.0,
+                            "next_close_below_level_pct": 45.0,
+                            "sample_quality": "adequate"
+                        }],
+                        "gamma_flip": []
+                    },
+                    "long_calls_short_puts": {"delta_flip": [], "gamma_flip": []},
+                    "short_calls_long_puts": {"delta_flip": [], "gamma_flip": []},
+                    "short_calls_short_puts": {"delta_flip": [], "gamma_flip": []}
+                }
+            }
+            page.route("**/gex/data/gex-backtest-summary.json", lambda route: route.fulfill(
+                status=200, content_type="application/json", body=json.dumps(backtest_fixture)
+            ))
             page.goto("http://127.0.0.1:8765/gex/index.html", wait_until="networkidle")
             page.locator("#notice.ok").wait_for(timeout=15000)
 
@@ -70,6 +96,14 @@ def main() -> None:
             if "OI unit empirically reconciled against official NSE participant-wise OI" not in page.locator("#quality").inner_text():
                 raise AssertionError("Empirical OI reconciliation notice is missing from the quality panel")
 
+            if page.locator("#backtestRows tr").count() != 1:
+                raise AssertionError("Symbol-level backtest ranking did not render")
+            if "48.39%" not in page.locator("#backtestRows").inner_text():
+                raise AssertionError("Backtest touch rate is missing from the statistics table")
+            page.locator("#backtestMetric").select_option("gamma_flip")
+            if "No valid flip observations" not in page.locator("#backtestRows").inner_text():
+                raise AssertionError("Backtest metric selector did not update the symbol table")
+            page.locator("#backtestMetric").select_option("delta_flip")
             page.locator('tr[data-symbol="NIFTY"]').click()
             if page.locator("#underlying").input_value() != "NIFTY":
                 raise AssertionError("Clicking an underlying row did not select it")
@@ -91,7 +125,7 @@ def main() -> None:
         print(
             "Chromium dashboard smoke test passed: "
             f"{expected} underlyings rendered, row selection and scenario changes work, "
-            "empirical OI reconciliation notice is visible, and blocked data clears stale output."
+            "empirical OI reconciliation and symbol-level backtest statistics render, and blocked data clears stale output."
         )
     finally:
         server.terminate()
