@@ -192,15 +192,16 @@ async function load(){
     if(!sumRes.ok||!statusRes.ok) throw new Error("Daily summary has not been published yet.");
     const [sum,status]=await Promise.all([sumRes.json(),statusRes.json()]);
     backtest=backtestRes&&backtestRes.ok?await backtestRes.json():null;
-    if(backtest && backtest.status==="descriptive_level_touch_study"){
-      const last=backtest.sessions?.[backtest.sessions.length-1]||"unknown";
+    if(backtest && backtest.status==="descriptive_level_touch_study" &&
+       backtest.sessions?.[backtest.sessions.length-1]===status.trade_date){
+      const last=backtest.sessions[backtest.sessions.length-1];
       $("backtestNotice").textContent="Descriptive "+backtest.sessions.length+"-session study · last signal session "+last+
         " · "+backtest.signal_outcome_transitions+" next-session transitions · "+backtest.missing_next_session_price_observations+
         " missing price observations. Not an options P&L backtest.";
       $("backtestMethod").textContent=backtest.symbol_summary_method||"Nearest-to-spot level per symbol/session; sample counts shown.";
       renderBacktest();
     }else{
-      $("backtestNotice").textContent="Historical backtest summary is not yet published; live EOD scanner remains available.";
+      $("backtestNotice").textContent="Historical statistics are missing or stale versus the latest EOD trade date; live EOD scanner remains available.";
       renderBacktest();
     }
     if(sum.status!=="scenario_estimates_only"||status.processing_status!=="computed"||sum.trade_date!==status.trade_date)
