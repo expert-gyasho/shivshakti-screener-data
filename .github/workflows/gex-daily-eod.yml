@@ -27,7 +27,8 @@ jobs:
           python-version: "3.11"
       - name: Check parser syntax and unit tests
         run: |
-          python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py gex/calculate_exposure.py
+          python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py gex/calculate_exposure.py gex/build_equity_zones.py
+          python gex/test-equity-zones.py
           python gex/test-parser.py
           python gex/test-exposure.py
       - name: Download and validate NSE EOD files
@@ -55,6 +56,11 @@ jobs:
         if: success()
         continue-on-error: true
         run: python gex/backtest_eod.py --sessions 60
+      - name: Build Equity Screener supply and demand target zones
+        if: success()
+        run: |
+          TRADE_DATE=$(python -c "import json; print(json.load(open('gex/data/latest-source-status.json'))['trade_date'])")
+          python gex/build_equity_zones.py --trade-date "$TRADE_DATE"
       - name: Mark current EOD output blocked after any pipeline failure
         if: failure()
         run: |
@@ -86,6 +92,7 @@ jobs:
             gex/data/latest-options-normalized.json
             gex/data/latest-gex-summary.json
             gex/data/gex-backtest-summary.json
+            gex/data/latest-equity-zones.json
           if-no-files-found: warn
           retention-days: 30
       - name: Commit compact EOD status and GEX summary to selected branch
@@ -93,7 +100,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gex/data/latest-source-status.json gex/data/latest-gex-summary.json gex/data/gex-backtest-summary.json
+          git add gex/data/latest-source-status.json gex/data/latest-gex-summary.json gex/data/gex-backtest-summary.json gex/data/latest-equity-zones.json
           if git diff --cached --quiet; then
             echo "No status change."
           else
