@@ -65,6 +65,30 @@ th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
 <table><thead><tr><th>Symbol</th><th>Expiries</th><th>Spot</th><th>Delta Flip</th><th>Gamma Flip</th><th>DEX notional</th><th>GEX / 1%</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="muted">Waiting for data…</td></tr></tbody></table>
 </div>
 </section>
+<section class="panel" id="backtestPanel">
+<h2>Backtest & symbol statistics</h2>
+<p class="muted small" id="backtestNotice">Loading historical level-touch statistics…</p>
+<div class="controls">
+<label>Flip type
+<select id="backtestMetric">
+<option value="delta_flip">Delta Flip</option>
+<option value="gamma_flip">Gamma Flip</option>
+</select>
+</label>
+<label>Positioning scenario
+<select id="backtestScenario">
+<option value="long_calls_long_puts">Long calls + long puts</option>
+<option value="long_calls_short_puts">Long calls + short puts</option>
+<option value="short_calls_long_puts">Short calls + long puts</option>
+<option value="short_calls_short_puts">Short calls + short puts</option>
+</select>
+</label>
+</div>
+<p class="muted small" id="backtestMethod">Ranking uses one nearest-to-spot flip level per symbol per session. At least 30 observations are marked adequate; smaller samples are labelled low sample.</p>
+<div class="table-wrap">
+<table><thead><tr><th>Symbol</th><th>Observations</th><th>Touch rate</th><th>Median distance</th><th>Close above</th><th>Close below</th><th>Sample</th></tr></thead><tbody id="backtestRows"><tr><td colspan="7" class="muted">Historical statistics not available.</td></tr></tbody></table>
+</div>
+</section>
 <section class="panel">
 <h2>Data quality & model assumptions</h2>
 <p id="quality" class="muted">Not checked.</p>
@@ -78,6 +102,7 @@ th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
 const $ = id => document.getElementById(id);
 let summary = null;
 let sourceStatus = null;
+let backtest = null;
 const scenarioNames = {
   long_calls_long_puts:"Long calls + long puts",
   long_calls_short_puts:"Long calls + short puts",
@@ -110,6 +135,31 @@ function render(){
   $("gex").textContent=compact(scenario.gex_at_spot);
   document.querySelectorAll("#rows tr[data-symbol]").forEach(tr=>tr.style.background=tr.dataset.symbol===symbol?"#1b2a3f":"");
 }
+function renderBacktest(){
+  const body=$("backtestRows");body.replaceChildren();
+  if(!backtest){
+    body.innerHTML='<tr><td colspan="7" class="muted">Historical statistics are not yet published.</td></tr>';
+    return;
+  }
+  const scenario=$("backtestScenario").value;
+  const metric=$("backtestMetric").value;
+  const items=backtest.symbol_summary?.[scenario]?.[metric] || [];
+  if(!items.length){
+    body.innerHTML='<tr><td colspan="7" class="muted">No valid flip observations for this scenario.</td></tr>';
+    return;
+  }
+  for(const item of items.slice(0,30)){
+    const values=[item.symbol,String(item.observations),
+      item.touch_rate_pct===null?"—":item.touch_rate_pct.toFixed(2)+"%",
+      item.median_distance_from_signal_spot_pct===null?"—":item.median_distance_from_signal_spot_pct.toFixed(2)+"%",
+      item.next_close_above_level_pct===null?"—":item.next_close_above_level_pct.toFixed(2)+"%",
+      item.next_close_below_level_pct===null?"—":item.next_close_below_level_pct.toFixed(2)+"%",
+      item.sample_quality==="adequate"?"Adequate":"Low sample"];
+    const tr=document.createElement("tr");
+    for(const value of values){const td=document.createElement("td");td.textContent=value;tr.appendChild(td);}
+    body.appendChild(tr);
+  }
+}
 function renderTable(){
   const body=$("rows");body.replaceChildren();
   if(!summary) return;
@@ -134,12 +184,25 @@ function renderTable(){
 async function load(){
   $("notice").className="notice";$("notice").textContent="Loading the latest verified EOD summary…";
   try{
-    const [sumRes,statusRes]=await Promise.all([
+    const [sumRes,statusRes,backtestRes]=await Promise.all([
       fetch("./data/latest-gex-summary.json",{cache:"no-store"}),
-      fetch("./data/latest-source-status.json",{cache:"no-store"})
+      fetch("./data/latest-source-status.json",{cache:"no-store"}),
+      fetch("./data/gex-backtest-summary.json",{cache:"no-store"}).catch(()=>null)
     ]);
     if(!sumRes.ok||!statusRes.ok) throw new Error("Daily summary has not been published yet.");
     const [sum,status]=await Promise.all([sumRes.json(),statusRes.json()]);
+    backtest=backtestRes&&backtestRes.ok?await backtestRes.json():null;
+    if(backtest && backtest.status==="descriptive_level_touch_study"){
+      const last=backtest.sessions?.[backtest.sessions.length-1]||"unknown";
+      $("backtestNotice").textContent="Descriptive "+backtest.sessions.length+"-session study · last signal session "+last+
+        " · "+backtest.signal_outcome_transitions+" next-session transitions · "+backtest.missing_next_session_price_observations+
+        " missing price observations. Not an options P&L backtest.";
+      $("backtestMethod").textContent=backtest.symbol_summary_method||"Nearest-to-spot level per symbol/session; sample counts shown.";
+      renderBacktest();
+    }else{
+      $("backtestNotice").textContent="Historical backtest summary is not yet published; live EOD scanner remains available.";
+      renderBacktest();
+    }
     if(sum.status!=="scenario_estimates_only"||status.processing_status!=="computed"||sum.trade_date!==status.trade_date)
       throw new Error("Latest EOD pipeline is blocked or the summary does not match the source date.");
     summary=sum;sourceStatus=status;
@@ -163,7 +226,7 @@ async function load(){
       ". Dividend yield uses same-expiry liquid NSE futures-implied net carry where validated; otherwise zero fallback. This is a carry proxy, not a declared dividend yield.";
     renderTable();
   }catch(err){
-    summary=null;sourceStatus=null;
+    summary=null;sourceStatus=null;backtest=null;
     $("notice").className="notice bad";$("notice").textContent=err.message;
     $("quality").textContent="No current verified summary is available. Previous output is not shown as current data.";
     $("rows").innerHTML='<tr><td colspan="8" class="muted">No verified EOD data.</td></tr>';
@@ -179,6 +242,8 @@ $("scenario").addEventListener("change",()=>{
   }
   renderTable();
 });
+$("backtestMetric").addEventListener("change",renderBacktest);
+$("backtestScenario").addEventListener("change",renderBacktest);
 $("refresh").addEventListener("click",load);
 load();
 })();
