@@ -125,7 +125,7 @@ function selectedRecord(){
 function render(){
   const symbol=$("underlying").value;
   const item=selectedRecord();
-  if(!item){$("spot").textContent="—";$("deltaFlip").textContent="—";$("gammaFlip").textContent="—";$("dex").textContent="—";$("gex").textContent="—";return;}
+  if(!item){$("spot").textContent="—";$("deltaFlip").textContent="—";$("gammaFlip").textContent="—";$("dex").textContent="—";$("gex").textContent="—";renderZoneTargets(null,null);return;}
   $("spot").textContent=Number(item.spot).toLocaleString("en-IN",{maximumFractionDigits:2});
   if(item.status!=="computed"){
     $("deltaFlip").textContent="Blocked";$("gammaFlip").textContent="Blocked";$("dex").textContent="—";$("gex").textContent="—";return;
@@ -228,7 +228,7 @@ function renderTable(){
 async function load(){
   $("notice").className="notice";$("notice").textContent="Loading the latest verified EOD summary…";
   try{
-    const [sumRes,statusRes,backtestRes]=await Promise.all([
+    const [sumRes,statusRes,backtestRes,zonesRes]=await Promise.all([
       fetch("./data/latest-gex-summary.json",{cache:"no-store"}),
       fetch("./data/latest-source-status.json",{cache:"no-store"}),
       fetch("./data/gex-backtest-summary.json",{cache:"no-store"}).catch(()=>null),
