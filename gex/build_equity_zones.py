@@ -19,7 +19,7 @@ def valid_ohlcv(o, h, l, c, v):
 
 def valid_date(value):
     value=str(value or "").strip()
-    if not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}(?:[ T].*)?", value):
+    if not re.fullmatch(r"\d{4}-\\d{2}-\\d{2}(?:[ T].*)?", value):
         return False
     try:
         datetime.fromisoformat(value.replace("Z","+00:00"))
