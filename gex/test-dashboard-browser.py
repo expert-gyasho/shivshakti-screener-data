@@ -108,7 +108,7 @@ def main() -> None:
             if page.locator("#underlying").input_value() != "NIFTY":
                 raise AssertionError("Clicking an underlying row did not select it")
             page.locator("#scenario").select_option("short_calls_short_puts")
-            if page.locator("#assumptions").inner_text().find("Short calls + short puts") < 0:
+            if page.locator("#assumptions").inner_text().find("Supply (Sell)") < 0:
                 raise AssertionError("Scenario selector did not update the assumptions panel")
 
             mode["blocked"] = True
