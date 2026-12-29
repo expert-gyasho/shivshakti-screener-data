@@ -80,6 +80,26 @@ def main() -> None:
             page.route("**/gex/data/gex-backtest-summary.json", lambda route: route.fulfill(
                 status=200, content_type="application/json", body=json.dumps(backtest_fixture)
             ))
+            zone_symbol = "NIFTY" if "NIFTY" in SUMMARY["underlyings"] else next(iter(SUMMARY["underlyings"]))
+            zone_item = SUMMARY["underlyings"][zone_symbol]
+            flips = zone_item["scenarios"]["long_calls_long_puts"]["delta_flip_levels"]
+            if not flips:
+                raise AssertionError("Browser fixture requires a valid Entry Line for the selected test underlying")
+            entry = float(flips[0])
+            zone_frames = {}
+            for frame in ("75-minute", "125-minute", "275-minute", "1-day"):
+                zone_frames[frame] = {
+                    "status": "current", "bars": 40, "as_of": STATUS["trade_date"],
+                    "supply": [{"low": entry * 1.02, "high": entry * 1.03, "freshness": "Fresh"}],
+                    "demand": [{"low": entry * 0.97, "high": entry * 0.98, "freshness": "Tested once"}],
+                }
+            zones_fixture = {
+                "status": "computed", "trade_date": STATUS["trade_date"],
+                "underlyings": {zone_symbol: zone_frames},
+            }
+            page.route("**/gex/data/latest-equity-zones.json", lambda route: route.fulfill(
+                status=200, content_type="application/json", body=json.dumps(zones_fixture)
+            ))
             page.goto("http://127.0.0.1:8765/gex/index.html", wait_until="networkidle")
             page.locator("#notice.ok").wait_for(timeout=15000)
 
@@ -104,11 +124,17 @@ def main() -> None:
             if "No valid flip observations" not in page.locator("#backtestRows").inner_text():
                 raise AssertionError("Backtest metric selector did not update the symbol table")
             page.locator("#backtestMetric").select_option("delta_flip")
-            page.locator('tr[data-symbol="NIFTY"]').click()
-            if page.locator("#underlying").input_value() != "NIFTY":
+            page.locator('tr[data-symbol="' + zone_symbol + '"]').click()
+            if page.locator("#underlying").input_value() != zone_symbol:
                 raise AssertionError("Clicking an underlying row did not select it")
+            if page.locator("#zoneTargetRows tr").count() != 4:
+                raise AssertionError("Four timeframe zone target rows did not render")
+            if "No qualifying" in page.locator("#zoneTargetRows").inner_text():
+                raise AssertionError("Demand target/stop levels were not selected from Equity Screener zones")
             page.locator("#scenario").select_option("short_calls_short_puts")
-            if page.locator("#assumptions").inner_text().find("Short calls + short puts") < 0:
+            if "No qualifying" in page.locator("#zoneTargetRows").inner_text():
+                raise AssertionError("Supply target/stop levels were not selected from Equity Screener zones")
+            if page.locator("#assumptions").inner_text().find("Supply (Sell)") < 0:
                 raise AssertionError("Scenario selector did not update the assumptions panel")
 
             mode["blocked"] = True

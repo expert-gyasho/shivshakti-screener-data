@@ -12,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - ui/gex-load-saved-eod-button
     paths:
       - "gex/**"
       - "index.html"
@@ -42,7 +43,10 @@ jobs:
           python-version: "3.11"
 
       - name: Check downloader and parser syntax
-        run: python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py gex/calculate_exposure.py gex/backtest_eod.py
+        run: python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py gex/calculate_exposure.py gex/backtest_eod.py gex/build_equity_zones.py
+
+      - name: Test Equity Screener zone parity and target inputs
+        run: python gex/test-equity-zones.py
 
       - name: Test strict parser validation
         run: python gex/test-parser.py
