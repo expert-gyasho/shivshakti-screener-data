@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seven-session NSE EOD GEX flip-level touch study.
+"""NSE EOD GEX flip-level touch study (7–60 sessions).
 
 This is a descriptive level-validation study, not a strategy P&L backtest.
 It uses historical UDiFF F&O OI/options data and next-session cash/index OHLC.
@@ -12,6 +12,7 @@ import io
 import json
 import math
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.request
 import zipfile
@@ -45,12 +46,12 @@ INDEX_NAMES = {
 }
 
 
-def fetch(url: str, attempts: int = 3) -> bytes | None:
+def fetch(url: str, attempts: int = 2) -> bytes | None:
     last_error = None
     for attempt in range(attempts):
         request = urllib.request.Request(url, headers=HEADERS)
         try:
-            with urllib.request.urlopen(request, timeout=45) as response:
+            with urllib.request.urlopen(request, timeout=20) as response:
                 body = response.read()
             if not body:
                 raise RuntimeError("empty response")
@@ -104,24 +105,26 @@ def discover_sessions(end_day: date, wanted: int = 7, lookback_days: int = 20):
     lookback_days = max(lookback_days, wanted * 2 + 10)
     if wanted < 2 or wanted > 60:
         raise ValueError("sessions must be between 2 and 60")
-    sessions = []
-    raw_by_date = {}
-    for offset in range(lookback_days + 1):
-        day = end_day - timedelta(days=offset)
-        raw = fetch(fo_url(day))
+    # Probe candidate dates concurrently; sequential 404 checks made the 60-session
+    # job spend most of its runtime waiting on non-trading calendar days.
+    candidate_days = [end_day - timedelta(days=offset) for offset in range(lookback_days + 1)]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        downloaded = list(pool.map(lambda day: (day, fetch(fo_url(day))), candidate_days))
+    available = []
+    for day, raw in downloaded:
         if raw is None:
             continue
         rows = zip_rows(raw, f"FO {day}")
         trade_dates = {row.get("TradDt", "")[:10] for row in rows}
         if trade_dates != {day.isoformat()}:
             raise ValueError(f"FO archive date mismatch for {day}: {trade_dates}")
-        sessions.append(day)
-        raw_by_date[day] = rows
-        if len(sessions) >= wanted:
-            break
-    if len(sessions) < wanted:
-        raise RuntimeError(f"Only found {len(sessions)} NSE F&O sessions in {lookback_days} calendar days")
-    return sorted(sessions), raw_by_date
+        available.append((day, rows))
+    available.sort(key=lambda item: item[0], reverse=True)
+    selected = available[:wanted]
+    if len(selected) < wanted:
+        raise RuntimeError(f"Only found {len(selected)} NSE F&O sessions in {lookback_days} calendar days")
+    raw_by_date = {day: rows for day, rows in selected}
+    return sorted(raw_by_date), raw_by_date
 
 
 def number(row: dict[str, str], key: str, default: float | None = None) -> float:
@@ -272,11 +275,14 @@ def run_backtest(end_day: date, sessions_wanted: int = 7):
     sessions, fo_rows = discover_sessions(end_day, sessions_wanted)
     cm_ohlc = {}
     index_ohlc_by_day = {}
-    for day in sessions:
-        cm_raw = fetch(cm_url(day))
-        cm_ohlc[day] = cash_ohlc(cm_raw, day)
-        index_ohlc_by_day[day] = index_ohlc(fetch(index_url(day)))
-        time.sleep(0.2)
+    def load_outcome_sources(day):
+        return day, fetch(cm_url(day)), fetch(index_url(day))
+    # Cash and index files are independent; bounded concurrency cuts wall time
+    # while keeping requests to NSE archives below an aggressive fan-out.
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for day, cm_raw, idx_raw in pool.map(load_outcome_sources, sessions):
+            cm_ohlc[day] = cash_ohlc(cm_raw, day)
+            index_ohlc_by_day[day] = index_ohlc(idx_raw)
 
     day_models = {}
     daily_quality = {}
