@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0b1220">
-<title>Shivshakti Trader — GEX / Delta Flip</title>
+<title>Shivshakti Trader — GEX Entry Line & Equity Zones</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1220;--panel:#111b2b;--line:#25354a;--text:#e8eef7;--muted:#8fa1b8;--green:#42d392;--amber:#f4bd55;--red:#ff7474;--blue:#6ea8fe}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif}
@@ -31,38 +31,43 @@ th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
 </style>
 </head>
 <body>
-<header><div class="brand">SHIVSHAKTI TRADER<small>GEX & DELTA FLIP LAB · DAILY EOD</small></div><a href="../index.html">← Existing Equity Screener</a></header>
+<header><div class="brand">SHIVSHAKTI TRADER<small>GEX ENTRY LINE LAB · DAILY EOD</small></div><a href="../index.html">← Existing Equity Screener</a></header>
 <main>
 <div class="eyebrow">Independent options analytics module</div>
-<h1>GEX / Delta Flip Scanner</h1>
-<p class="muted">NSE end-of-day data is calculated and saved automatically on the daily schedule. Click “Load Latest Saved EOD” to fetch the latest published dataset; no GitHub Actions run is needed for normal daily viewing. Existing equity scanner remains separate.</p>
+<h1>GEX Entry Line Scanner</h1>
+<p class="muted">NSE EOD GEX data is loaded from the saved daily dataset. Demand/Supply setups use the existing Equity Screener supply/demand zones for 75-minute, 125-minute, 275-minute and 1-day targets. Existing Equity Screener modules remain unchanged.</p>
 <div id="notice" class="notice">Checking the latest verified EOD dataset…</div>
 <div class="controls">
 <label>Underlying
 <select id="underlying" disabled><option>Waiting for data…</option></select>
 </label>
-<label>Positioning scenario
+<label>Setup side
 <select id="scenario" disabled>
-<option value="long_calls_long_puts">Long calls + long puts</option>
-<option value="long_calls_short_puts">Long calls + short puts</option>
-<option value="short_calls_long_puts">Short calls + long puts</option>
-<option value="short_calls_short_puts">Short calls + short puts</option>
+<option value="long_calls_long_puts">Demand (Buy)</option>
+<option value="short_calls_short_puts">Supply (Sell)</option>
 </select>
 </label>
 <button id="refresh" type="button" aria-label="Load the latest saved NSE end-of-day GEX data">Load Latest Saved EOD</button>
 </div>
 <div class="grid">
 <div class="card"><span>Underlying spot</span><strong id="spot">—</strong></div>
-<div class="card"><span>Delta Flip</span><strong id="deltaFlip">—</strong></div>
+<div class="card"><span>Entry Line (Delta Flip)</span><strong id="deltaFlip">—</strong></div>
 <div class="card"><span>Gamma Flip</span><strong id="gammaFlip">—</strong></div>
 <div class="card"><span>DEX notional at spot</span><strong id="dex">—</strong></div>
 <div class="card"><span>GEX for 1% move</span><strong id="gex">—</strong></div>
 </div>
+<section class="panel" id="zoneTargetsPanel">
+<h2>Equity Screener Zone Targets & Stop Loss</h2>
+<p class="muted small" id="zoneNotice">Loading the matching-date Equity Screener zones…</p>
+<div class="table-wrap">
+<table><thead><tr><th>Timeframe</th><th>Target zone</th><th>Target price</th><th>Stop-loss zone</th><th>Stop-loss price</th><th>Zone freshness</th></tr></thead><tbody id="zoneTargetRows"><tr><td colspan="6" class="muted">Waiting for matching-date Equity Screener data…</td></tr></tbody></table>
+</div>
+</section>
 <section class="panel">
 <h2>Underlying-wise daily levels</h2>
 <p class="muted small">All expiries are aggregated. Select a row to inspect that underlying. Flip levels are zero crossings inside the tested 80%–120% spot grid.</p>
 <div class="table-wrap">
-<table><thead><tr><th>Symbol</th><th>Expiries</th><th>Spot</th><th>Delta Flip</th><th>Gamma Flip</th><th>DEX notional</th><th>GEX / 1%</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="muted">Waiting for data…</td></tr></tbody></table>
+<table><thead><tr><th>Symbol</th><th>Expiries</th><th>Spot</th><th>Entry Line</th><th>Gamma Flip</th><th>DEX notional</th><th>GEX / 1%</th><th>Status</th></tr></thead><tbody id="rows"><tr><td colspan="8" class="muted">Waiting for data…</td></tr></tbody></table>
 </div>
 </section>
 <section class="panel" id="backtestPanel">
@@ -75,12 +80,10 @@ th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
 <option value="gamma_flip">Gamma Flip</option>
 </select>
 </label>
-<label>Positioning scenario
+<label>Setup side
 <select id="backtestScenario">
-<option value="long_calls_long_puts">Long calls + long puts</option>
-<option value="long_calls_short_puts">Long calls + short puts</option>
-<option value="short_calls_long_puts">Short calls + long puts</option>
-<option value="short_calls_short_puts">Short calls + short puts</option>
+<option value="long_calls_long_puts">Demand (Buy)</option>
+<option value="short_calls_short_puts">Supply (Sell)</option>
 </select>
 </label>
 </div>
@@ -103,11 +106,10 @@ const $ = id => document.getElementById(id);
 let summary = null;
 let sourceStatus = null;
 let backtest = null;
+let equityZones = null;
 const scenarioNames = {
-  long_calls_long_puts:"Long calls + long puts",
-  long_calls_short_puts:"Long calls + short puts",
-  short_calls_long_puts:"Short calls + long puts",
-  short_calls_short_puts:"Short calls + short puts"
+  long_calls_long_puts:"Demand (Buy)",
+  short_calls_short_puts:"Supply (Sell)"
 };
 function compact(value){
   if(value===null||value===undefined||!Number.isFinite(Number(value))) return "—";
@@ -123,7 +125,7 @@ function selectedRecord(){
 function render(){
   const symbol=$("underlying").value;
   const item=selectedRecord();
-  if(!item){$("spot").textContent="—";$("deltaFlip").textContent="—";$("gammaFlip").textContent="—";$("dex").textContent="—";$("gex").textContent="—";return;}
+  if(!item){$("spot").textContent="—";$("deltaFlip").textContent="—";$("gammaFlip").textContent="—";$("dex").textContent="—";$("gex").textContent="—";renderZoneTargets(null,null);return;}
   $("spot").textContent=Number(item.spot).toLocaleString("en-IN",{maximumFractionDigits:2});
   if(item.status!=="computed"){
     $("deltaFlip").textContent="Blocked";$("gammaFlip").textContent="Blocked";$("dex").textContent="—";$("gex").textContent="—";return;
@@ -134,6 +136,48 @@ function render(){
   $("dex").textContent=compact(scenario.dex_at_spot);
   $("gex").textContent=compact(scenario.gex_at_spot);
   document.querySelectorAll("#rows tr[data-symbol]").forEach(tr=>tr.style.background=tr.dataset.symbol===symbol?"#1b2a3f":"");
+  renderZoneTargets(item,scenario);
+}
+function priceText(value){
+  return Number.isFinite(Number(value)) ? "₹"+Number(value).toLocaleString("en-IN",{maximumFractionDigits:2}) : "—";
+}
+function renderZoneTargets(item,scenario){
+  const body=$("zoneTargetRows");body.replaceChildren();
+  const side=$("scenario").value==="long_calls_long_puts"?"demand":"supply";
+  const entryLevels=(scenario?.delta_flip_levels||[]).map(Number).filter(Number.isFinite);
+  const spot=Number(item?.spot);
+  const entry=entryLevels.length?entryLevels.sort((a,b)=>Math.abs(a-spot)-Math.abs(b-spot))[0]:null;
+  const frames=[["75-minute","75-minute"],["125-minute","125-minute"],["275-minute","275-minute"],["1-day","1 Day"]];
+  const addCell=(tr,value)=>{const td=document.createElement("td");td.textContent=value;tr.appendChild(td);};
+  if(!equityZones || equityZones.status!=="computed" || equityZones.trade_date!==sourceStatus?.trade_date){
+    $("zoneNotice").textContent="Equity Screener zone feed is unavailable or does not match the GEX EOD trade date. Targets/SL are withheld.";
+  }else{
+    $("zoneNotice").textContent="Equity Screener zones · "+equityZones.trade_date+" · same base/departure, proximal/distal, freshness and strength rules as the existing Equity Screener.";
+  }
+  for(const [key,label] of frames){
+    const tr=document.createElement("tr");addCell(tr,label);
+    const data=equityZones?.underlyings?.[Object.keys(equityZones.underlyings||{}).find(s=>s.toUpperCase()===String($("underlying").value).toUpperCase())]?.[key];
+    if(!data || data.status!=="current" || entry===null){
+      addCell(tr,"Not Available");addCell(tr,"—");addCell(tr,"Not Available");addCell(tr,"—");addCell(tr,data?.status==="stale"?"Stale data":entry===null?"No Entry Line":"No matching zone data");
+      body.appendChild(tr);continue;
+    }
+    let target=null,stop=null;
+    if(side==="demand"){
+      target=(data.supply||[]).filter(z=>Number(z.low)>entry).sort((a,b)=>a.low-b.low)[0]||null;
+      const stops=(data.demand||[]).filter(z=>Number(z.low)<entry && Number(z.high)<=entry);
+      stop=stops.sort((a,b)=>b.high-a.high)[0]||((data.demand||[]).find(z=>z.low<=entry&&z.high>=entry)||null);
+    }else{
+      target=(data.demand||[]).filter(z=>Number(z.high)<entry).sort((a,b)=>b.high-a.high)[0]||null;
+      const stops=(data.supply||[]).filter(z=>Number(z.high)>entry && Number(z.low)>=entry);
+      stop=stops.sort((a,b)=>a.low-b.low)[0]||((data.supply||[]).find(z=>z.low<=entry&&z.high>=entry)||null);
+    }
+    addCell(tr,target?priceText(target.low)+" – "+priceText(target.high):"No qualifying opposite zone");
+    addCell(tr,target?priceText(side==="demand"?target.low:target.high):"—");
+    addCell(tr,stop?priceText(stop.low)+" – "+priceText(stop.high):"No qualifying protective zone");
+    addCell(tr,stop?priceText(side==="demand"?stop.low:stop.high):"—");
+    addCell(tr,[target?.freshness,stop?.freshness].filter(Boolean).join(" / ")||"—");
+    body.appendChild(tr);
+  }
 }
 function renderBacktest(){
   const body=$("backtestRows");body.replaceChildren();
@@ -184,14 +228,16 @@ function renderTable(){
 async function load(){
   $("notice").className="notice";$("notice").textContent="Loading the latest verified EOD summary…";
   try{
-    const [sumRes,statusRes,backtestRes]=await Promise.all([
+    const [sumRes,statusRes,backtestRes,zonesRes]=await Promise.all([
       fetch("./data/latest-gex-summary.json",{cache:"no-store"}),
       fetch("./data/latest-source-status.json",{cache:"no-store"}),
-      fetch("./data/gex-backtest-summary.json",{cache:"no-store"}).catch(()=>null)
+      fetch("./data/gex-backtest-summary.json",{cache:"no-store"}).catch(()=>null),
+      fetch("./data/latest-equity-zones.json",{cache:"no-store"}).catch(()=>null)
     ]);
     if(!sumRes.ok||!statusRes.ok) throw new Error("Daily summary has not been published yet.");
     const [sum,status]=await Promise.all([sumRes.json(),statusRes.json()]);
     backtest=backtestRes&&backtestRes.ok?await backtestRes.json():null;
+    equityZones=zonesRes&&zonesRes.ok?await zonesRes.json():null;
     if(backtest && backtest.status==="descriptive_level_touch_study" &&
        backtest.sessions?.[backtest.sessions.length-1]===status.trade_date){
       const last=backtest.sessions[backtest.sessions.length-1];
@@ -207,6 +253,7 @@ async function load(){
     if(sum.status!=="scenario_estimates_only"||status.processing_status!=="computed"||sum.trade_date!==status.trade_date)
       throw new Error("Latest EOD pipeline is blocked or the summary does not match the source date.");
     summary=sum;sourceStatus=status;
+    if(!equityZones || equityZones.status!=="computed" || equityZones.trade_date!==status.trade_date) equityZones=null;
     const symbols=Object.keys(summary.underlyings).sort();
     $("underlying").replaceChildren();
     for(const symbol of symbols){const option=document.createElement("option");option.value=symbol;option.textContent=symbol;$("underlying").appendChild(option);}
@@ -227,7 +274,9 @@ async function load(){
       ". Dividend yield uses same-expiry liquid NSE futures-implied net carry where validated; otherwise zero fallback. This is a carry proxy, not a declared dividend yield.";
     renderTable();
   }catch(err){
-    summary=null;sourceStatus=null;backtest=null;
+    summary=null;sourceStatus=null;backtest=null;equityZones=null;
+    $("zoneNotice").textContent="No matching-date Equity Screener zone dataset is available.";
+    $("zoneTargetRows").innerHTML='<tr><td colspan="6" class="muted">Targets/SL unavailable until matching Equity Screener zones are published.</td></tr>';
     $("notice").className="notice bad";$("notice").textContent=err.message;
     $("quality").textContent="No current verified summary is available. Previous output is not shown as current data.";
     $("rows").innerHTML='<tr><td colspan="8" class="muted">No verified EOD data.</td></tr>';
