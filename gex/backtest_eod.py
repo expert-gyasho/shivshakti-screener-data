@@ -387,6 +387,50 @@ def run_backtest(end_day: date, sessions_wanted: int = 7):
                 "next_close_above_level_pct": round(100 * bucket["close_above"] / n, 2) if n else None,
                 "next_close_below_level_pct": round(100 * bucket["close_below"] / n, 2) if n else None,
             }
+    # Symbol ranking uses one observation per signal-date/symbol/scenario/metric.
+    # If a curve has multiple zero crossings, retain the crossing nearest spot.
+    chosen = {}
+    for row in records:
+        if row.get("record_type") == "daily_summary":
+            continue
+        key = (row["scenario"], row["metric"], row["signal_date"], row["symbol"])
+        previous = chosen.get(key)
+        if previous is None or row["distance_from_signal_spot_pct"] < previous["distance_from_signal_spot_pct"]:
+            chosen[key] = row
+
+    symbol_buckets = defaultdict(lambda: {
+        "observations": 0, "touched": 0, "distances": [],
+        "close_above": 0, "close_below": 0,
+    })
+    for (scenario, metric, signal_date, symbol), row in chosen.items():
+        bucket = symbol_buckets[(scenario, metric, symbol)]
+        bucket["observations"] += 1
+        bucket["touched"] += int(row["touched_next_session"])
+        bucket["distances"].append(row["distance_from_signal_spot_pct"])
+        bucket["close_above"] += int(row["next_close_above_level"])
+        bucket["close_below"] += int(row["next_close_below_level"])
+
+    symbol_summary = {scenario: {metric: [] for metric in ("delta_flip", "gamma_flip")}
+                      for scenario in SCENARIOS}
+    for (scenario, metric, symbol), bucket in symbol_buckets.items():
+        n = bucket["observations"]
+        symbol_summary[scenario][metric].append({
+            "symbol": symbol,
+            "observations": n,
+            "levels_touched_next_session": bucket["touched"],
+            "touch_rate_pct": round(100 * bucket["touched"] / n, 2) if n else None,
+            "median_distance_from_signal_spot_pct": round(median(bucket["distances"]), 4) if n else None,
+            "next_close_above_level_pct": round(100 * bucket["close_above"] / n, 2) if n else None,
+            "next_close_below_level_pct": round(100 * bucket["close_below"] / n, 2) if n else None,
+            "sample_quality": "adequate" if n >= 30 else "low_sample",
+        })
+    for scenario in symbol_summary:
+        for metric in symbol_summary[scenario]:
+            symbol_summary[scenario][metric].sort(
+                key=lambda x: (x["observations"] >= 30, x["touch_rate_pct"] if x["touch_rate_pct"] is not None else -1, x["observations"]),
+                reverse=True,
+            )
+
     return {
         "status": "descriptive_level_touch_study",
         "generated_at_ist": datetime.now(IST).isoformat(),
@@ -395,6 +439,8 @@ def run_backtest(end_day: date, sessions_wanted: int = 7):
         "signal_outcome_transitions": evaluated_transitions,
         "daily_source_quality": daily_quality,
         "aggregate_by_scenario": summary,
+        "symbol_summary": symbol_summary,
+        "symbol_summary_method": "One closest-to-spot flip level per signal-date/symbol/scenario/metric; multiple crossings on the same curve are not counted as separate symbol-day observations. Rankings are descriptive and sample counts are shown.",
         "missing_next_session_price_observations": missing_next_price,
         "detailed_records": records,
         "methodology": {
