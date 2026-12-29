@@ -61,7 +61,7 @@ def find_zones(cs, side):
           "score":freshness+strength+base_score,"pattern":("DBR" if prev["close"]<prev["open"] else "RBR") if demand else ("RBD" if prev["close"]>prev["open"] else "DBD"),
           "authentic":not overlap,"state":state,"edgeDistancePct":round(distance,4)})
         start=end+1
-    return zones[-30:]
+    return zones
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument("--trade-date",required=True); args=ap.parse_args()
