@@ -35,7 +35,7 @@ th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
 <main>
 <div class="eyebrow">Independent options analytics module</div>
 <h1>GEX / Delta Flip Scanner</h1>
-<p class="muted">Automatic NSE end-of-day data. No daily manual file upload. Existing equity scanner remains separate.</p>
+<p class="muted">NSE end-of-day data is calculated and saved automatically on the daily schedule. Click “Load Latest Saved EOD” to fetch the latest published dataset; no GitHub Actions run is needed for normal daily viewing. Existing equity scanner remains separate.</p>
 <div id="notice" class="notice">Checking the latest verified EOD dataset…</div>
 <div class="controls">
 <label>Underlying
@@ -49,7 +49,7 @@ th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
 <option value="short_calls_short_puts">Short calls + short puts</option>
 </select>
 </label>
-<button id="refresh" type="button">Refresh data</button>
+<button id="refresh" type="button" aria-label="Load the latest saved NSE end-of-day GEX data">Load Latest Saved EOD</button>
 </div>
 <div class="grid">
 <div class="card"><span>Underlying spot</span><strong id="spot">—</strong></div>
