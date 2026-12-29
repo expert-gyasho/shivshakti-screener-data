@@ -466,12 +466,27 @@ def main():
     result = run_backtest(date.fromisoformat(args.end_date), args.sessions)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, separators=(",", ":")), encoding="utf-8")
+    compact_path = args.output.with_name("gex-backtest-summary.json")
+    compact = {
+        "status": result["status"],
+        "generated_at_ist": result["generated_at_ist"],
+        "sessions": result["sessions"],
+        "signal_outcome_transitions": result["signal_outcome_transitions"],
+        "aggregate_by_scenario": result["aggregate_by_scenario"],
+        "symbol_summary": result["symbol_summary"],
+        "symbol_summary_method": result["symbol_summary_method"],
+        "missing_next_session_price_observations": result["missing_next_session_price_observations"],
+        "methodology": result["methodology"],
+    }
+    compact_path.write_text(json.dumps(compact, separators=(",", ":")), encoding="utf-8")
     print(json.dumps({
         "status": result["status"], "sessions": result["sessions"],
         "transitions": result["signal_outcome_transitions"],
         "aggregate_by_scenario": result["aggregate_by_scenario"],
         "detailed_records": len(result["detailed_records"]),
         "output_bytes": args.output.stat().st_size,
+        "compact_summary": str(compact_path),
+        "compact_summary_bytes": compact_path.stat().st_size,
     }, indent=2))
 
 
