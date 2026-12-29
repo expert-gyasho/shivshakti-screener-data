@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Reproduce Equity Screener findZones() on the published screener OHLCV feed."""
-import argparse, csv, gzip, json, math
+import argparse, csv, gzip, json, math, re
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,6 +11,21 @@ OUT=ROOT/"gex/data/latest-equity-zones.json"
 FRAMES={"75-minute":{"75minute","75m","75min"},"125-minute":{"125minute","125m","125min"},"275-minute":{"275minute","275m","275min"},"1-day":{"daily","day","1d"}}
 
 def key(s): return "".join(c.lower() for c in str(s or "") if c.isalnum())
+
+def valid_ohlcv(o, h, l, c, v):
+    values=(o,h,l,c,v)
+    return (all(map(math.isfinite, values)) and min(o,h,l,c)>0 and h>l
+            and h>=max(o,c,l) and l<=min(o,c) and v>=0)
+
+def valid_date(value):
+    value=str(value or "").strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(?:[ T].*)?", value):
+        return False
+    try:
+        datetime.fromisoformat(value.replace("Z","+00:00"))
+        return True
+    except ValueError:
+        return False
 
 def find_zones(cs, side):
     zones=[]
@@ -61,7 +76,7 @@ def find_zones(cs, side):
           "score":freshness+strength+base_score,"pattern":("DBR" if prev["close"]<prev["open"] else "RBR") if demand else ("RBD" if prev["close"]>prev["open"] else "DBD"),
           "authentic":not overlap,"state":state,"edgeDistancePct":round(distance,4)})
         start=end+1
-    return zones[-30:]
+    return zones
 
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument("--trade-date",required=True); args=ap.parse_args()
@@ -72,17 +87,24 @@ def main():
         groups=defaultdict(list)
         with gzip.open(SOURCE,"rt",encoding="utf-8-sig",newline="") as f:
             reader=csv.DictReader(f)
-            required={"symbol","date","timeframe","open","high","low","close"}
+            required={"symbol","date","timeframe","open","high","low","close","volume"}
             if not reader.fieldnames or not required.issubset(reader.fieldnames): raise ValueError("screener.csv.gz missing OHLCV columns")
             aliases={name:{key(x) for x in vals} for name,vals in FRAMES.items()}
+            seen=set()
             for r in reader:
                 sym=str(r.get("symbol","")).strip().upper(); tf=key(r.get("timeframe",""))
                 frame=next((name for name,vals in aliases.items() if tf in vals),None)
-                if not sym or not frame: continue
+                if not re.fullmatch(r"[A-Z0-9.&_-]{1,24}",sym) or not frame: continue
+                if "series" in r and str(r.get("series","")).strip().upper()!="EQ": continue
+                date=str(r.get("date","")).strip()
+                if not valid_date(date): continue
                 try:
-                    o,h,l,c=map(float,(r["open"],r["high"],r["low"],r["close"]))
-                    if not all(map(math.isfinite,(o,h,l,c))) or h<l: continue
-                    groups[(sym,frame)].append({"date":str(r["date"]).strip(),"open":o,"high":h,"low":l,"close":c,"body":abs(c-o)/(h-l)*100 if h>l else 0})
+                    o,h,l,c,v=map(float,(r["open"],r["high"],r["low"],r["close"],r["volume"]))
+                    if not valid_ohlcv(o,h,l,c,v): continue
+                    dedupe=(sym,frame,date)
+                    if dedupe in seen: continue
+                    seen.add(dedupe)
+                    groups[(sym,frame)].append({"date":date,"open":o,"high":h,"low":l,"close":c,"body":abs(c-o)/(h-l)*100})
                 except (ValueError,KeyError,TypeError): continue
         for candles in groups.values(): candles.sort(key=lambda c:c["date"])
         symbols=sorted({s for s,_ in groups})
