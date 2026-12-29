@@ -10,6 +10,16 @@ def candle(date,o,h,l,c):
     return {"date":date,"open":o,"high":h,"low":l,"close":c,"body":abs(c-o)/(h-l)*100 if h>l else 0}
 
 def main():
+    # Match the main Equity Screener importer's strict OHLCV/date validation.
+    assert mod.valid_ohlcv(100,110,95,105,1000)
+    assert not mod.valid_ohlcv(100,100,100,100,1000)
+    assert not mod.valid_ohlcv(100,105,95,111,1000)
+    assert not mod.valid_ohlcv(100,110,105,104,1000)
+    assert not mod.valid_ohlcv(100,110,95,105,-1)
+    assert not mod.valid_ohlcv(float("nan"),110,95,105,1000)
+    assert mod.valid_date("2026-12-29")
+    assert mod.valid_date("2026-12-29 09:15:00")
+    assert not mod.valid_date("2026-02-30")
     demand=[candle("2026-12-01",110,112,98,100),
             candle("2026-12-02",100,104,99,102),
             candle("2026-12-03",102,113,101,112)]
