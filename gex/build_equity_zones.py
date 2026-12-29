@@ -14,18 +14,24 @@ def key(s): return "".join(c.lower() for c in str(s or "") if c.isalnum())
 
 def find_zones(cs, side):
     zones=[]
-    for start in range(1,len(cs)-1):
+    start=1
+    while start<len(cs)-1:
         prev=cs[start-1]
-        if prev["body"]<=50: continue
+        if prev["body"]<=50:
+            start+=1; continue
         end=start
         while end<len(cs) and cs[end]["body"]<50: end+=1
         count=end-start
-        if count<1 or end>=len(cs): continue
+        if count<1 or end>=len(cs):
+            start+=1; continue
         dep=cs[end]
-        if dep["body"]<=50: start=end; continue
+        if dep["body"]<=50:
+            start=end; continue
         demand=dep["close"]>dep["open"]
-        if (side=="demand")!=demand: continue
-        if (demand and dep["close"]<=prev["close"]) or (not demand and dep["close"]>=prev["close"]): continue
+        if (side=="demand")!=demand:
+            start+=1; continue
+        if (demand and dep["close"]<=prev["close"]) or (not demand and dep["close"]>=prev["close"]):
+            start+=1; continue
         base=cs[start:end]
         bodies=[(min(c["open"],c["close"]),max(c["open"],c["close"])) for c in base]
         proximal=max(b[1] for b in bodies) if demand else min(b[0] for b in bodies)
