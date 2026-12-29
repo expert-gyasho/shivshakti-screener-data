@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 PAGE = Path(__file__).with_name("index.html")
-REQUIRED_IDS = {"underlying", "scenario", "refresh", "notice", "quality", "assumptions", "rows", "backtestMetric", "backtestScenario", "backtestRows", "backtestNotice"}
+REQUIRED_IDS = {"underlying", "scenario", "refresh", "notice", "quality", "assumptions", "rows", "backtestMetric", "backtestScenario", "backtestRows", "backtestNotice", "zoneNotice", "zoneTargetRows"}
 
 class DashboardParser(HTMLParser):
     def __init__(self):
@@ -51,8 +51,8 @@ def main():
     missing = REQUIRED_IDS - parser.ids
     if missing:
         raise SystemExit(f"Dashboard missing required element IDs: {sorted(missing)}")
-    if parser.header_cells != 15:
-        raise SystemExit(f"Expected 15 dashboard columns across both tables, found {parser.header_cells}")
+    if parser.header_cells != 21:
+        raise SystemExit(f"Expected 21 dashboard columns across all three tables, found {parser.header_cells}")
     if not parser.scripts or not any("async" in script or "fetch(" in script for script in parser.scripts):
         raise SystemExit("Dashboard data-loading JavaScript was not found")
     if "OI unit empirically reconciled against official NSE participant-wise OI" not in source:
@@ -67,7 +67,7 @@ def main():
         handle.write("\n".join(parser.scripts))
         handle.flush()
         subprocess.run(["node", "--check", handle.name], check=True)
-    print("Dashboard static smoke test passed: required IDs, 8-column table, placeholders and inline JS syntax.")
+    print("Dashboard static smoke test passed: required IDs, 8/7/6-column tables, placeholders and inline JS syntax.")
 
 if __name__ == "__main__":
     main()
