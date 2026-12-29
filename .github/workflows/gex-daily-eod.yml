@@ -12,7 +12,7 @@ concurrency:
 jobs:
   fetch-and-validate:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout branch selected for this run
         uses: actions/checkout@v4
@@ -51,6 +51,10 @@ jobs:
           status["summary_generated_at_ist"]=datetime.now(ZoneInfo("Asia/Kolkata")).isoformat()
           p.write_text(json.dumps(status,indent=2))
           PY
+      - name: Refresh 60-session historical flip statistics
+        if: success()
+        continue-on-error: true
+        run: python gex/backtest_eod.py --sessions 60
       - name: Mark current EOD output blocked after any pipeline failure
         if: failure()
         run: |
@@ -81,6 +85,7 @@ jobs:
             gex/download/
             gex/data/latest-options-normalized.json
             gex/data/latest-gex-summary.json
+            gex/data/gex-backtest-summary.json
           if-no-files-found: warn
           retention-days: 30
       - name: Commit compact EOD status and GEX summary to selected branch
@@ -88,7 +93,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gex/data/latest-source-status.json gex/data/latest-gex-summary.json
+          git add gex/data/latest-source-status.json gex/data/latest-gex-summary.json gex/data/gex-backtest-summary.json
           if git diff --cached --quiet; then
             echo "No status change."
           else
