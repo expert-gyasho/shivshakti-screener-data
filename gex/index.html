@@ -128,7 +128,9 @@ function render(){
   if(!item){$("spot").textContent="—";$("deltaFlip").textContent="—";$("gammaFlip").textContent="—";$("dex").textContent="—";$("gex").textContent="—";renderZoneTargets(null,null);return;}
   $("spot").textContent=Number(item.spot).toLocaleString("en-IN",{maximumFractionDigits:2});
   if(item.status!=="computed"){
-    $("deltaFlip").textContent="Blocked";$("gammaFlip").textContent="Blocked";$("dex").textContent="—";$("gex").textContent="—";return;
+    $("deltaFlip").textContent="Blocked";$("gammaFlip").textContent="Blocked";$("dex").textContent="—";$("gex").textContent="—";
+    renderZoneTargets(item,null);
+    return;
   }
   const scenario=item.scenarios[$("scenario").value];
   $("deltaFlip").textContent=levelText(scenario.delta_flip_levels);
