@@ -10,7 +10,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif}
 header{padding:18px 26px;border-bottom:1px solid var(--line);background:#0d1625;display:flex;justify-content:space-between;gap:12px;align-items:center}
 .brand{font-weight:800;letter-spacing:.3px}.brand small{display:block;color:var(--muted);font-size:10px;letter-spacing:1.3px}
-a{color:#9cebd0;text-decoration:none}main{max-width:1300px;margin:auto;padding:28px 22px 50px}
+a{color:#9cebd0;text-decoration:none}.header-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.workflow-link{display:inline-block;background:#147d68;color:#fff;padding:9px 13px;border-radius:8px;font-weight:700;font-size:12px}.workflow-link:hover{background:#19977d}main{max-width:1300px;margin:auto;padding:28px 22px 50px}
 h1{font-size:25px;margin:5px 0}.muted{color:var(--muted)}.eyebrow{font-size:11px;color:var(--blue);letter-spacing:1.3px;text-transform:uppercase;font-weight:700}
 .notice{padding:13px 15px;border:1px solid #685634;background:#302817;color:#f4d28b;border-radius:10px;margin:18px 0}
 .notice.ok{border-color:#286c56;background:#102b25;color:#9cebd0}.notice.bad{border-color:#713b42;background:#311b22;color:#ffb4b4}
@@ -31,7 +31,7 @@ th{color:#a9b9cd;text-transform:uppercase;font-size:10px}
 </style>
 </head>
 <body>
-<header><div class="brand">SHIVSHAKTI TRADER<small>GEX ENTRY LINE LAB · DAILY EOD</small></div><a href="../index.html">← Existing Equity Screener</a></header>
+<header><div class="brand">SHIVSHAKTI TRADER<small>GEX ENTRY LINE LAB · DAILY EOD</small></div><nav class="header-links" aria-label="GEX navigation"><a class="workflow-link" href="https://github.com/expert-gyasho/shivshakti-screener-data/actions/workflows/gex-daily-eod.yml" target="_blank" rel="noopener">Run GEX EOD Workflow ↗</a><a href="../index.html">← Existing Equity Screener</a></nav></header>
 <main>
 <div class="eyebrow">Independent options analytics module</div>
 <h1>GEX Entry Line Scanner</h1>
