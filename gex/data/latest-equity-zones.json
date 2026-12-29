@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "trade_date": null,
+  "source": "screener.csv.gz",
+  "method": "equity_screener_findZones_v1",
+  "status": "unavailable",
+  "message": "Awaiting the next verified GEX EOD run to build Equity Screener zones.",
+  "timeframes": [
+    "75-minute",
+    "125-minute",
+    "275-minute",
+    "1-day"
+  ],
+  "underlyings": {}
+}
