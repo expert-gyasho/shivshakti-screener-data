@@ -6,6 +6,7 @@ on:
       - gex-module-dev
     paths:
       - "gex/**"
+      - "index.html"
       - ".github/workflows/gex-ci.yml"
       - ".github/workflows/gex-daily-eod.yml"
   pull_request:
@@ -13,6 +14,7 @@ on:
       - main
     paths:
       - "gex/**"
+      - "index.html"
       - ".github/workflows/gex-ci.yml"
 
 permissions:
@@ -53,6 +55,9 @@ jobs:
 
       - name: Test dashboard HTML and inline JavaScript
         run: python gex/test-dashboard.py
+
+      - name: Test main screener GEX navigation without changing existing tabs
+        run: python gex/test-main-navigation.py
 
       - name: Test official NSE EOD source download and validation
         run: python gex/fetch_nse_eod.py
