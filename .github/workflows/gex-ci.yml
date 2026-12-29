@@ -1,0 +1,100 @@
+name: GEX Module CI
+
+on:
+  push:
+    branches:
+      - gex-module-dev
+    paths:
+      - "gex/**"
+      - "index.html"
+      - ".github/workflows/gex-ci.yml"
+      - ".github/workflows/gex-daily-eod.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "gex/**"
+      - "index.html"
+      - ".github/workflows/gex-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-module:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Test Black-Scholes and exposure engine
+        run: node gex/test-engine.js
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check downloader and parser syntax
+        run: python -m py_compile gex/fetch_nse_eod.py gex/parse_nse_eod.py gex/calculate_exposure.py gex/backtest_eod.py
+
+      - name: Test strict parser validation
+        run: python gex/test-parser.py
+
+      - name: Test scenario exposure calculator
+        run: python gex/test-exposure.py
+
+      - name: Test historical backtest calculations
+        run: python gex/test-backtest.py
+
+      - name: Test dashboard HTML and inline JavaScript
+        run: python gex/test-dashboard.py
+
+      - name: Test main screener GEX navigation without changing existing tabs
+        run: python gex/test-main-navigation.py
+
+      - name: Test official NSE EOD source download and validation
+        run: python gex/fetch_nse_eod.py
+
+      - name: Reconcile UDiFF OI units against NSE participant report
+        run: python gex/validate_oi_units.py
+
+      - name: Run strict normalizer diagnostic
+        if: success()
+        run: |
+          TRADE_DATE=$(python -c "import json; print(json.load(open('gex/data/latest-source-status.json'))['trade_date'])")
+          python gex/parse_nse_eod.py --trade-date "$TRADE_DATE"
+          python gex/calculate_exposure.py
+
+      - name: Run 60-session historical EOD flip-level backtest
+        if: always() && github.event_name == 'push'
+        run: python gex/backtest_eod.py --sessions 60
+
+      - name: Install Chromium browser test dependencies
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Test dashboard in headless Chromium
+        run: python gex/test-dashboard-browser.py
+
+      - name: Preserve source files, status and normalized report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gex-source-validation-test-${{ github.run_id }}
+          path: |
+            gex/download/
+            gex/data/latest-source-status.json
+            gex/data/latest-options-normalized.json
+            gex/data/latest-gex-summary.json
+            gex/data/gex-backtest-latest.json
+            gex/data/gex-backtest-summary.json
+          if-no-files-found: warn
+          retention-days: 7
