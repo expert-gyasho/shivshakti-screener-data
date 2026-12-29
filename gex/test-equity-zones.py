@@ -28,7 +28,7 @@ def main():
         if i==0:
             many.append(candle(f"2026-01-{(i%28)+1:02d}",base+10,base+12,base-2,base))
         else:
-            many.append(candle(f"2026-02-{(i%28)+1:02d}",base-10,base-8,base-12,base))
+            many.append(candle(f"2026-02-{(i%28)+1:02d}",base-10,base+2,base-12,base-8))
         many.append(candle(f"2026-03-{(i%28)+1:02d}",base,base+2,base-1,base+0.5))
         many.append(candle(f"2026-04-{(i%28)+1:02d}",base+0.5,base+12,base,base+11))
     many_zones=mod.find_zones(many,"demand")
