@@ -432,10 +432,10 @@
         const sectorQualifies = Boolean(sectorData && sectorData.memberCount >= 3 && sectorTrade?.zone?.score >= 5 && sectorTrade.zone.authentic && sectorTrade.side && sectorEntryConfirmed);
         const aligned = sectorQualifies && stockTrade?.side && sectorTrade.side === stockTrade.side;
         stock.sectorAnalysis[timeframe] = sectorData ? { ...sectorData, direction: sectorTrade?.side || null, pdfScore: sectorTrade?.zone?.score || 0, entryType: sectorTrade?.entryType || 'No qualifying sector setup' } : null;
-        stock.sectorSupport[timeframe] = aligned ? 'PDF-aligned sector · +1' : sectorData ? (sectorData.memberCount < 3 ? 'Need 3+ sector stocks' : sectorQualifies ? 'Sector signal not aligned' : 'Sector PDF setup not qualified') : 'Sector candles unavailable';
+        stock.sectorSupport[timeframe] = aligned ? 'Gyan Rule-aligned sector · +1' : sectorData ? (sectorData.memberCount < 3 ? 'Need 3+ sector stocks' : sectorQualifies ? 'Sector signal not aligned' : 'Sector Gyan Rule setup not qualified') : 'Sector candles unavailable';
       }
       const selectedFrame = document.querySelector('#emaTimeframeFilter')?.value || 'Weekly';
-      const supported = stock.sectorSupport[selectedFrame] === 'PDF-aligned sector · +1';
+      const supported = stock.sectorSupport[selectedFrame] === 'Gyan Rule-aligned sector · +1';
       stock.sectorScore = supported ? 1 : 0;
       stock.gyanScore = (stock.pdfScore || 0) + stock.sectorScore;
       stock.score = stock.gyanScore;
@@ -452,7 +452,7 @@
     document.querySelector('.sample-pill').textContent = '● HISTORICAL CSV · ZONES CALCULATED';
     if (saveCandlesButton) saveCandlesButton.disabled = false;
     document.querySelector('.market-pill').innerHTML = '<i></i>' + safeHtml(source);
-    note.innerHTML = '<strong>Historical OHLCV candles imported.</strong> 75/125/275-minute candles are aggregated from 5-minute candles (latest 60 days). PDF zones, weekly/monthly EMA 20 touch reactions, and sector PDF analysis are calculated only when enough history and sector labels are present. Rise % uses the next 20 bars; targets need at least 3 completed touches. Gyan Score is the PDF score /7 plus at most 1 point for a same-timeframe aligned sector setup. Sector chart is an equal-weighted synthetic basket, not an official index. Results are historical screen references, not trade recommendations.';
+    note.innerHTML = '<strong>Historical OHLCV candles imported.</strong> 75/125/275-minute candles are aggregated from 5-minute candles (latest 60 days). Gyan Rule zones, weekly/monthly EMA 20 touch reactions, and sector Gyan Rule analysis are calculated only when enough history and sector labels are present. Rise % uses the next 20 bars; targets need at least 3 completed touches. Gyan Score is the Gyan Rule score /7 plus at most 1 point for a same-timeframe aligned sector setup. Sector chart is an equal-weighted synthetic basket, not an official index. Results are historical screen references, not trade recommendations.';
     document.querySelector('#tabs [data-view="candles"]')?.click();
     render();
     const reasons = Object.entries(skippedCounts).filter(([, count]) => count).map(([reason, count]) => `${reason}: ${count}`).join(', ');
@@ -471,7 +471,7 @@
         if (saveCandlesButton) saveCandlesButton.disabled = true;
         document.querySelector('.sample-pill').textContent = '● CSV TEMPLATE · NO MARKET DATA';
         document.querySelector('.market-pill').innerHTML = '<i></i>' + safeHtml(source);
-        note.innerHTML = '<strong>CSV template connected, but it has no candle rows yet.</strong> Add verified OHLCV rows to GitHub before expecting prices or Zone Analysis.';
+        note.innerHTML = '<strong>CSV template connected, but it has no candle rows yet.</strong> Add verified OHLCV rows to the data source before expecting prices or Zone Analysis.';
         document.querySelector('#tabs [data-view="candles"]')?.click();
         render();
         message('CSV headings found; no market rows yet');
@@ -488,14 +488,14 @@
     const url = new URL(input);
     if (url.hostname === 'github.com') {
       const parts = url.pathname.split('/').filter(Boolean);
-      if (parts.length < 5 || parts[2] !== 'blob') throw new Error('GitHub file ka Raw link paste kijiye.');
+      if (parts.length < 5 || parts[2] !== 'blob') throw new Error('Data file ka direct link paste kijiye.');
       url.hostname = 'raw.githubusercontent.com';
       url.pathname = '/' + [parts[0], parts[1], ...parts.slice(3)].join('/');
       url.search = ''; url.hash = '';
     }
     const githubPagesHost = url.hostname.endsWith('.github.io');
     if ((!['raw.githubusercontent.com', 'gist.githubusercontent.com'].includes(url.hostname) && !githubPagesHost) || url.protocol !== 'https:') {
-      throw new Error('Public GitHub CSV ya GitHub Pages file link daaliye. Private repo links supported nahi hain.');
+      throw new Error('Public data file link daaliye.');
     }
     url.searchParams.set('_refresh', Date.now());
     return url.href;
@@ -574,15 +574,15 @@
       const url = rawGithubUrl(urlInput.value.trim());
       localStorage.setItem('shivshakti-csv-url', urlInput.value.trim());
       const response = await fetch(url, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`GitHub CSV load failed (${response.status}).`);
+      if (!response.ok) throw new Error(`Data load failed (${response.status}).`);
       const csv = await readCsvResponse(response, updateProgress);
       const totalRows = Math.max(0, (csv.match(/\n/g) || []).length - (csv.endsWith('\n') ? 1 : 0));
       loadButton.textContent = `Analyzing ${totalRows.toLocaleString('en-IN')} rows…`;
       const rowCount = document.querySelector('#rowCount');
       if (rowCount) rowCount.textContent = `Analyzing ${totalRows.toLocaleString('en-IN')} rows…`;
-      importText(csv, `GitHub CSV · ${new Date().toLocaleTimeString('en-IN')}`);
-      if (isAuto) message('GitHub CSV auto-reload complete.');
-    } catch (error) { message(error.message || 'GitHub CSV load failed'); }
+      importText(csv, `Data · ${new Date().toLocaleTimeString('en-IN')}`);
+      if (isAuto) message('Data auto-reload complete.');
+    } catch (error) { message(error.message || 'Data load failed'); }
     finally { loadButton.disabled = false; loadButton.textContent = original; }
   }
 
