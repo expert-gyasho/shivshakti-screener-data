@@ -1,0 +1,41 @@
+name: Refresh Gold and Silver USD
+on:
+  schedule:
+    - cron: "15 * * * 1-5"
+    - cron: "15 23 * * 0"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/refresh_metals.py
+      - .github/workflows/refresh-metals.yml
+permissions:
+  contents: write
+concurrency:
+  group: refresh-metals
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Refresh USD futures candles
+        run: python scripts/refresh_metals.py
+      - name: Publish snapshots
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git reset origin/main
+            git add -- metals.json
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -m "chore(data): refresh gold and silver USD candles"
+            if git push origin HEAD:main; then exit 0; fi
+            sleep 2
+          done
+          exit 1

@@ -1,4 +1,11 @@
 (() => {
+  const METALS={XAUUSD:'Gold',XAGUSD:'Silver'};
+  let metalSnapshot=null,metalPromise=null,metalLoadedAt=0;
+  async function getMetals(){
+    if(metalSnapshot&&Date.now()-metalLoadedAt<60000)return metalSnapshot;
+    if(!metalPromise)metalPromise=fetch('./metals.json?ts='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('Metal data unavailable ('+r.status+').');return r.json()}).then(d=>{metalSnapshot=d;metalLoadedAt=Date.now();return d}).finally(()=>{metalPromise=null});
+    return metalPromise;
+  }
   const API_BASES=['https://data-api.binance.vision','https://api.binance.com'];
   const coinInput=document.querySelector('#coin'),interval=document.querySelector('#interval'),refresh=document.querySelector('#refresh');
   const notice=document.querySelector('#notice'),pairCount=document.querySelector('#pairCount'),datalist=document.querySelector('#coinOptions');
@@ -10,7 +17,7 @@
   const dollar=value=>{const n=Number(value);if(!Number.isFinite(n))return'—';const digits=n<.01?6:n<1?4:2;return'$'+n.toLocaleString('en-US',{minimumFractionDigits:digits,maximumFractionDigits:digits})};
   const compact=value=>{const n=Number(value);return Number.isFinite(n)?n.toLocaleString('en-US',{notation:'compact',maximumFractionDigits:2}):'—'};
   const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const nameFor=symbol=>baseNames.get(symbol)||symbol.replace(/USDT$/,'');
+  const nameFor=symbol=>METALS[symbol]||baseNames.get(symbol)||symbol.replace(/USDT$/,'');
   const setNotice=(text,error=false)=>{notice.textContent=text;notice.className=error?'notice error':'notice'};
   let retryAfter = 0;
   async function request(path){
@@ -198,6 +205,14 @@
   }
   const klinePath=(symbol,int,limit=1000)=>'/api/v3/klines?symbol='+encodeURIComponent(symbol)+'&interval='+encodeURIComponent(int)+'&limit='+limit;
   async function loadBars(symbol,timeframe){
+    if(METALS[symbol]){
+      const snapshot=await getMetals(),asset=snapshot.assets?.[symbol],bars=asset?.frames?.[timeframe];
+      if(!bars?.length)throw new Error('No saved '+timeframe+' candles for '+METALS[symbol]+'.');
+      const rows=bars.map(([time,open,high,low,close,volume])=>({time,open,high,low,close,volume}));
+      const hourly=asset.frames['1h']||[],latest=hourly.at(-1)||asset.frames['1d']?.at(-1),prior=hourly.length>24?hourly.at(-25):null;
+      const ticker={lastPrice:latest?.[4]??rows.at(-1).close,priceChangePercent:prior&&latest&&latest[0]-prior[0]===86400000?(latest[4]-prior[4])/prior[4]*100:null};
+      return {rows,base:snapshot.source+' · snapshot '+snapshot.updatedAt,ticker};
+    }
     const sourceInterval=['Quarterly','Half-Yearly','Yearly'].includes(timeframe)?'1M':timeframe;
     const result=await request(klinePath(symbol,sourceInterval,1000));
     let rows=(result.data||[]).map(row=>({time:Number(row[0]),open:Number(row[1]),high:Number(row[2]),low:Number(row[3]),close:Number(row[4]),volume:Number(row[5])})).filter(candle=>[candle.time,candle.open,candle.high,candle.low,candle.close,candle.volume].every(Number.isFinite));
@@ -249,7 +264,7 @@
     document.querySelector('#tradeRule').textContent=(pdf.side?pdf.side.toUpperCase()+' · ':'')+pdf.entryType;
     setZone('demand',demand);setZone('supply',supply);
     document.querySelector('#chartTitle').textContent=nameFor(symbol)+' · '+symbol+' · Close / EMA 20';
-    document.querySelector('#chartSubtitle').textContent=timeframeLabels[interval.value]+' · '+candles.length+' closed bars · same PDF zone rules';
+    document.querySelector('#chartSubtitle').textContent=timeframeLabels[interval.value]+' · '+candles.length+' closed bars · '+(METALS[symbol]?'USD/oz futures · last candle '+new Date(last.time).toLocaleString('en-IN'):'same Gyan zone rules');
     document.querySelector('#barCount').textContent=candles.length.toLocaleString('en-IN')+' candles';
     document.querySelector('#updated').textContent='Updated '+new Date().toLocaleTimeString('en-IN')+' · '+source.replace('https://','');
     const history=candles.slice(-12).reverse().map(candle=>'<tr><td>'+safe(new Date(candle.time).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'}))+'</td><td>'+dollar(candle.open)+'</td><td>'+dollar(candle.high)+'</td><td>'+dollar(candle.low)+'</td><td>'+dollar(candle.close)+'</td><td class="'+(candle.close>=candle.open?'bull':'bear')+'">'+candle.type+'</td><td>'+candle.bodyPct.toFixed(1)+'%</td><td>'+compact(candle.volume)+'</td></tr>').join('');
@@ -258,8 +273,8 @@
   }
   let marketRequest=0;
   async function loadMarket(){
-    let symbol=coinInput.value.trim().toUpperCase().replace(/[\s/]/g,'');if(symbol&&!symbol.endsWith('USDT'))symbol+='USDT';
-    if(!/^[A-Z0-9]+USDT$/.test(symbol)||!activeSymbols.has(symbol)){setNotice('Choose a pair from the available USDT list.',true);return}
+    let symbol=normalizeInstrument(coinInput.value);
+    if(!METALS[symbol]&&(!/^[A-Z0-9]+USDT$/.test(symbol)||!activeSymbols.has(symbol))){setNotice('Choose a USDT pair, Gold or Silver.',true);return}
     const id=++marketRequest,timeframe=interval.value;
     coinInput.value=symbol;busy=true;refresh.disabled=true;refresh.textContent='Loading…';setNotice('Loading '+symbol+' · '+timeframeLabels[timeframe]+' candles…');
     try{
@@ -267,17 +282,17 @@
       if(id!==marketRequest)return;
       const analysis=analyzeCandles(result.rows);
       if(analysis.candles.length<2)throw new Error('Not enough candle history for this pair.');
-      const cachedTicker=pairs.get(symbol)?.ticker;
+      const cachedTicker=result.ticker||pairs.get(symbol)?.ticker;
       const ticker=cachedTicker||{lastPrice:analysis.latest.close,priceChangePercent:null};
       render({symbol,ticker,analysis,source:result.base});
-      scanResults.set(symbol,{symbol,ticker,analysis,timeframe,base:result.base});
+      if(!METALS[symbol])scanResults.set(symbol,{symbol,ticker,analysis,timeframe,base:result.base});
       renderPairTable();
-      setNotice(analysis.candles.length+' closed candles loaded · '+timeframeLabels[timeframe]+'.');
-      request('/api/v3/ticker/24hr?symbol='+encodeURIComponent(symbol)).then(response=>{
+      setNotice(analysis.candles.length+' closed candles loaded · '+timeframeLabels[timeframe]+(METALS[symbol]?' · USD per troy ounce · delayed futures snapshot.':'.'));
+      if(!METALS[symbol])request('/api/v3/ticker/24hr?symbol='+encodeURIComponent(symbol)).then(response=>{
         if(pairs.has(symbol))pairs.get(symbol).ticker=response.data;
         if(id===marketRequest){render({symbol,ticker:response.data,analysis,source:result.base});renderPairTable()}
       }).catch(()=>{});
-    }catch(error){if(id===marketRequest)setNotice('Could not load crypto data: '+(error.message||'Try refresh.'),true)}
+    }catch(error){if(id===marketRequest)setNotice('Could not load market data: '+(error.message||'Try refresh.'),true)}
     finally{if(id===marketRequest){busy=false;refresh.disabled=false;refresh.textContent='Refresh analysis'}}
   }
   async function scanAll(){
@@ -317,7 +332,14 @@
     loadUniverse().then(loaded=>{if(!loaded)pairCount.textContent='Major pairs · full list unavailable'});
     await loadMarket();
   }
-  coinInput.addEventListener('change',()=>{let symbol=coinInput.value.trim().toUpperCase().replace(/[\s/]/g,'');if(symbol&&!symbol.endsWith('USDT'))symbol+='USDT';coinInput.value=symbol;loadMarket()});
+  function normalizeInstrument(value){
+    const raw=String(value||'').trim().toUpperCase().replace(/[\s/]/g,'');
+    if(['GOLD','XAU','XAUUSD'].includes(raw))return 'XAUUSD';
+    if(['SILVER','XAG','XAGUSD'].includes(raw))return 'XAGUSD';
+    return raw&&!raw.endsWith('USDT')?raw+'USDT':raw;
+  }
+  document.querySelectorAll('[data-metal]').forEach(button=>button.addEventListener('click',()=>{coinInput.value=button.dataset.metal;loadMarket()}));
+  coinInput.addEventListener('change',()=>{coinInput.value=normalizeInstrument(coinInput.value);loadMarket()});
   coinInput.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();coinInput.dispatchEvent(new Event('change'))}});
   interval.addEventListener('change',()=>{scanResults.clear();renderPairTable();scanStatus.textContent='Timeframe changed · scan again for all pairs';loadMarket()});
   refresh.addEventListener('click',loadMarket);scanButton.addEventListener('click',scanAll);
