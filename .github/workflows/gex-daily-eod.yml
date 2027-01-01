@@ -1,6 +1,9 @@
 name: GEX Daily NSE EOD Data
 
 on:
+  push:
+    branches:
+      - gex/delta-flip-upcross-backtest
   schedule:
     - cron: "15 13 * * 1-5"
   workflow_dispatch:
