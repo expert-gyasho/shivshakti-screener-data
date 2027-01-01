@@ -1,6 +1,8 @@
 name: GEX Daily NSE EOD Data
 
 on:
+  push:
+    branches: [gex/eod-close-cross-study]
   schedule:
     - cron: "15 13 * * 1-5"
   workflow_dispatch:
