@@ -75,7 +75,7 @@ def run(end_day: date, sessions_wanted: int = 60) -> dict:
         following_close = None
         if i + 2 < len(sessions):
             following_close = closes.get(sessions[i + 2], {}).get(symbol)
-        held = (following_close is not None and following_close > flip) if direction == "cross_up" else None
+        held = (following_close > flip) if direction == "cross_up" and following_close is not None else None
         observations.append({
             "symbol": symbol, "signal_date": signal_text,
             "outcome_date": outcome_day.isoformat(), "flip": round(flip, 4),
@@ -86,6 +86,7 @@ def run(end_day: date, sessions_wanted: int = 60) -> dict:
             "following_session_date": sessions[i+2].isoformat() if i+2 < len(sessions) else None,
             "following_close": round(following_close, 4) if following_close is not None else None,
             "cross_up_held_next_close": held,
+            "post_outcome_return_pct": round((following_close / outcome_close - 1) * 100, 4) if following_close is not None else None,
         })
 
     counts = Counter(x["direction"] for x in observations)
@@ -95,6 +96,12 @@ def run(end_day: date, sessions_wanted: int = 60) -> dict:
     below = [x for x in observations if x["direction"] == "below_no_new_cross"]
     held = [x for x in up if x["cross_up_held_next_close"] is not None]
     held_yes = [x for x in held if x["cross_up_held_next_close"]]
+    def forward_stats(rows):
+        vals = [x["post_outcome_return_pct"] for x in rows if x["post_outcome_return_pct"] is not None]
+        return {"sample": len(vals), "mean_post_outcome_return_pct": round(sum(vals)/len(vals), 4) if vals else None,
+                "median_post_outcome_return_pct": round(__import__("statistics").median(vals), 4) if vals else None}
+    above_forward = forward_stats(above)
+    below_forward = forward_stats(below)
     return {
         "status": "eod_close_cross_validation",
         "generated_at_ist": __import__("datetime").datetime.now(IST).isoformat(),
@@ -105,19 +112,23 @@ def run(end_day: date, sessions_wanted: int = 60) -> dict:
         "direction_counts": dict(counts),
         "cross_up": {
             "count": len(up),
-            "mean_next_session_return_pct": round(sum(x["outcome_return_pct"] for x in up)/len(up), 4) if up else None,
-            "median_next_session_return_pct": __import__("statistics").median([x["outcome_return_pct"] for x in up]) if up else None,
+            "crossing_move_mean_signal_to_cross_pct": round(sum(x["outcome_return_pct"] for x in up)/len(up), 4) if up else None,
+            "crossing_move_median_signal_to_cross_pct": round(__import__("statistics").median([x["outcome_return_pct"] for x in up]), 4) if up else None,
+            **forward_stats(up),
             "held_above_on_following_close": len(held_yes),
             "hold_sample": len(held),
             "hold_rate_pct": round(100*len(held_yes)/len(held), 2) if held else None,
         },
         "cross_down": {
             "count": len(down),
-            "mean_next_session_return_pct": round(sum(x["outcome_return_pct"] for x in down)/len(down), 4) if down else None,
-            "median_next_session_return_pct": __import__("statistics").median([x["outcome_return_pct"] for x in down]) if down else None,
+            "crossing_move_mean_signal_to_cross_pct": round(sum(x["outcome_return_pct"] for x in down)/len(down), 4) if down else None,
+            "crossing_move_median_signal_to_cross_pct": round(__import__("statistics").median([x["outcome_return_pct"] for x in down]), 4) if down else None,
+            **forward_stats(down),
         },
         "already_above_no_new_cross": len(above),
+        "already_above_forward_returns": above_forward,
         "already_below_no_new_cross": len(below),
+        "already_below_forward_returns": below_forward,
         "missing_cash_close_observations": len(chosen)-len(observations),
         "methodology": {
             "flip_definition": "One long_calls_long_puts Delta Flip level nearest to signal-day model spot per stock and signal date; mirrored short_calls_short_puts result is not double-counted.",
