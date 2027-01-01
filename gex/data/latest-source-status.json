@@ -1,7 +1,7 @@
 {
   "trade_date": "2026-12-31",
   "trade_date_compact": "20261231",
-  "downloaded_at_ist": "2027-01-01T19:05:08.920016+05:30",
+  "downloaded_at_ist": "2027-01-01T19:33:06.749145+05:30",
   "status": "source_files_validated",
   "files": [
     {
@@ -238,5 +238,5 @@
   "note": "Fetched via NSE daily-report catalogue. Raw sources are retained as a GitHub Actions artifact, not committed to git. No GEX values are calculated by this fetch stage.",
   "processing_status": "computed",
   "summary_underlyings": 229,
-  "summary_generated_at_ist": "2027-01-01T19:05:26.972890+05:30"
+  "summary_generated_at_ist": "2027-01-01T19:33:24.870091+05:30"
 }
