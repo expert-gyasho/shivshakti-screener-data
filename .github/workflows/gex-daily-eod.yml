@@ -56,6 +56,10 @@ jobs:
         if: success()
         continue-on-error: true
         run: python gex/backtest_eod.py --sessions 60
+      - name: Validate genuine EOD Delta Flip close crosses
+        if: success()
+        continue-on-error: true
+        run: python gex/backtest_delta_flip_eod_cross.py --sessions 60
       - name: Build Equity Screener supply and demand target zones
         if: success()
         run: |
@@ -92,6 +96,8 @@ jobs:
             gex/data/latest-options-normalized.json
             gex/data/latest-gex-summary.json
             gex/data/gex-backtest-summary.json
+            gex/data/delta-flip-eod-cross-study.json
+            gex/data/delta-flip-eod-cross-summary.json
             gex/data/latest-equity-zones.json
           if-no-files-found: warn
           retention-days: 30
@@ -100,7 +106,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gex/data/latest-source-status.json gex/data/latest-gex-summary.json gex/data/gex-backtest-summary.json gex/data/latest-equity-zones.json
+          git add gex/data/latest-source-status.json gex/data/latest-gex-summary.json gex/data/gex-backtest-summary.json gex/data/delta-flip-eod-cross-study.json gex/data/delta-flip-eod-cross-summary.json gex/data/latest-equity-zones.json
           if git diff --cached --quiet; then
             echo "No status change."
           else
