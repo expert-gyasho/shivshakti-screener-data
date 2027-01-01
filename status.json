@@ -17,20 +17,20 @@
   "five_minute_period": "60d",
   "five_minute_interval": "5m",
   "five_minute_symbols_received": 499,
-  "last_successful_run_utc": "2026-12-31T17:44:56.473188+00:00",
-  "duration_seconds": 355.4,
+  "last_successful_run_utc": "2027-01-01T11:57:01.657448+00:00",
+  "duration_seconds": 366.8,
   "timeframe_rows": {
-    "Daily": 2030949,
+    "Daily": 2031448,
     "Weekly": 427587,
-    "Monthly": 98433,
-    "Quarterly": 32936,
-    "Half-Yearly": 16874,
-    "Yearly": 8436,
-    "15-Minute": 261012,
-    "75-Minute": 101872,
-    "125-Minute": 61165,
-    "275-Minute": 40805,
-    "4-Hour": 128040
+    "Monthly": 98930,
+    "Quarterly": 33433,
+    "Half-Yearly": 17059,
+    "Yearly": 8933,
+    "15-Minute": 261062,
+    "75-Minute": 102165,
+    "125-Minute": 61452,
+    "275-Minute": 41089,
+    "4-Hour": 128080
   },
   "timeframes_validated": [
     "125-Minute",
@@ -46,10 +46,10 @@
     "Yearly"
   ],
   "csv_rows": {
-    "candles.csv.gz": 3208109,
-    "screener.csv.gz": 435549,
-    "data/daily_ohlcv.csv.gz": 2030949,
-    "data/intraday_15m.csv": 261012
+    "candles.csv.gz": 3211238,
+    "screener.csv.gz": 436834,
+    "data/daily_ohlcv.csv.gz": 2031448,
+    "data/intraday_15m.csv": 261062
   },
   "warning": "Unofficial market data; verify accuracy and data-use permissions before trading or redistribution."
 }
