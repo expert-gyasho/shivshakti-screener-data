@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - gex-module-dev
+      - gex/nse-session-diagnostics
     paths:
       - "gex/**"
       - "index.html"
