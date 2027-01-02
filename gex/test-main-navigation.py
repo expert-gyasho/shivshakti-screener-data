@@ -18,7 +18,7 @@ for tab in expected:
 
 assert nav.count('href="./gex/index.html"') == 1, "Exactly one GEX tab link is required"
 assert re.search(r'<a class="tab" href="./gex/index.html"[^>]*>GEX &amp; Delta Flip</a>', nav), "GEX tab label/link is incorrect"
-assert ".tab{text-decoration:none;display:inline-block" in html, "GEX link should visually match button tabs"
+assert ".tab{text-decoration:none;display:inline-flex" in html, "GEX link should visually match button tabs"
 assert "document.querySelectorAll('button.tab')" in html, "Button handler must not intercept the GEX anchor link"
 assert Path("gex/index.html").is_file(), "GEX dashboard target does not exist"
 
