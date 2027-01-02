@@ -35,6 +35,7 @@ def main() -> int:
         ddmmyyyy = day.strftime("%d%m%Y")
         bhav_url = f"{BASE}/BhavCopy_NSE_FO_0_0_0_{ymd}_F_0000.csv.zip"
         contract_url = f"{BASE}/NSE_FO_contract_{ddmmyyyy}.csv.gz"
+        delta_url = f"{BASE}/Contract_Delta_{ddmmyyyy}.csv"
         try:
             bhav = fetch(bhav_url)
             with zipfile.ZipFile(io.BytesIO(bhav)) as zf:
@@ -57,6 +58,17 @@ def main() -> int:
                 header = next(csv.reader(io.TextIOWrapper(gz, encoding="utf-8-sig")), None)
             if not header or not {"FinInstrmId", "TckrSymb", "StrkPric", "OptnTp"}.issubset(set(header)):
                 raise ValueError("Contract Master header failed schema check")
+            delta = fetch(delta_url)
+            delta_reader = csv.DictReader(io.StringIO(delta.decode("utf-8-sig")))
+            delta_required = {"Date", "Symbol", "Expiry day", "Strike Price", "Option Type", "Delta Factor"}
+            delta_missing = sorted(delta_required - set(delta_reader.fieldnames or []))
+            if delta_missing:
+                raise ValueError(f"Contract Delta header missing columns: {delta_missing}; got {delta_reader.fieldnames}")
+            delta_first = next(delta_reader, None)
+            if not delta_first:
+                raise ValueError("Contract Delta CSV has no data rows")
+            if delta_first.get("Date", "").strip() != day.strftime("%d-%m-%Y"):
+                raise ValueError(f"Contract Delta date mismatch: expected {day.strftime('%d-%m-%Y')}, got {delta_first.get('Date')}")
             print(json.dumps({
                 "status": "archive_host_accessible",
                 "trade_date_candidate": day.isoformat(),
@@ -64,6 +76,9 @@ def main() -> int:
                 "bhavcopy_bytes": len(bhav),
                 "contract_master_url": contract_url,
                 "contract_master_bytes": len(contract),
+                "contract_delta_url": delta_url,
+                "contract_delta_bytes": len(delta),
+                "contract_delta_columns": len(delta_reader.fieldnames or []),
                 "contract_master_columns": len(header),
                 "note": "Connectivity and header diagnostic only; full date/schema validation remains in production fetcher."
             }, indent=2))
