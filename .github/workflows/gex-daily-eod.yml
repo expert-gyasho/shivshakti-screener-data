@@ -92,6 +92,7 @@ jobs:
             gex/data/latest-options-normalized.json
             gex/data/latest-gex-summary.json
             gex/data/gex-backtest-summary.json
+            gex/data/gex-backtest-latest.json
             gex/data/latest-equity-zones.json
           if-no-files-found: warn
           retention-days: 30

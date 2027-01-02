@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - gex-module-dev
+      - feature/gex-cash-eod-cross-study
     paths:
       - "gex/**"
       - "index.html"

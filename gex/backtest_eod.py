@@ -271,6 +271,124 @@ def evaluate_level(level: float, spot: float, ohlc: dict):
     }
 
 
+
+
+def evaluate_forward_path(signal_close: float, future_ohlc: list[dict], direction: int):
+    """Measure 1-3 session cash-price excursion after a confirmed flip crossing."""
+    if signal_close <= 0 or direction not in (-1, 1) or not future_ohlc:
+        raise ValueError("invalid forward path inputs")
+    highest = max(row["high"] for row in future_ohlc)
+    lowest = min(row["low"] for row in future_ohlc)
+    final_close = future_ohlc[-1]["close"]
+    if direction == 1:
+        mfe = (highest / signal_close - 1.0) * 100.0
+        mae = (lowest / signal_close - 1.0) * 100.0
+    else:
+        mfe = (signal_close / lowest - 1.0) * 100.0
+        mae = (signal_close / highest - 1.0) * 100.0
+    close_return = (final_close / signal_close - 1.0) * 100.0
+    return {
+        "sessions": len(future_ohlc),
+        "max_favorable_excursion_pct": round(mfe, 4),
+        "max_adverse_excursion_pct": round(mae, 4),
+        "close_return_pct": round(close_return, 4),
+        "direction_adjusted_close_return_pct": round(close_return * direction, 4),
+    }
+
+
+def build_cross_signal_study(sessions, day_models, cm_ohlc):
+    """Use GEX flip levels only; all signal and forward prices are NSE cash EQ closes/OHLC."""
+    records = []
+    missing_cash_pairs = 0
+    for index in range(1, len(sessions) - 1):
+        previous_day, signal_day = sessions[index - 1], sessions[index]
+        previous_cash = cm_ohlc.get(previous_day, {})
+        signal_cash = cm_ohlc.get(signal_day, {})
+        models, _ = day_models[signal_day]
+        for symbol, model in models.items():
+            prior = previous_cash.get(symbol)
+            current = signal_cash.get(symbol)
+            if not prior or not current:
+                missing_cash_pairs += 1
+                continue
+            prior_close = prior["close"]
+            signal_close = current["close"]
+            if min(prior_close, signal_close) <= 0:
+                continue
+            for scenario, result in model["scenarios"].items():
+                levels = result.get("delta_flip_levels", [])
+                if not levels:
+                    continue
+                # Use the same day's flip level to test a price-only cross, avoiding
+                # a false cross caused solely by the flip level moving between days.
+                level = min(levels, key=lambda value: abs(value - signal_close))
+                direction = 1 if prior_close <= level < signal_close else (
+                    -1 if prior_close >= level > signal_close else 0
+                )
+                if not direction:
+                    continue
+                record = {
+                    "symbol": symbol,
+                    "scenario": scenario,
+                    "signal_date": signal_day.isoformat(),
+                    "previous_date": previous_day.isoformat(),
+                    "previous_cash_close": round(prior_close, 4),
+                    "signal_cash_close": round(signal_close, 4),
+                    "delta_flip_level": round(level, 4),
+                    "distance_from_signal_cash_close_pct": round(abs(signal_close - level) / signal_close * 100.0, 4),
+                    "direction": "cross_up" if direction == 1 else "cross_down",
+                    "price_source": "NSE cash EQ Bhavcopy",
+                }
+                for horizon in (1, 2, 3):
+                    future = []
+                    for future_day in sessions[index + 1:index + horizon + 1]:
+                        row = cm_ohlc.get(future_day, {}).get(symbol)
+                        if not row:
+                            break
+                        future.append(row)
+                    if len(future) != horizon:
+                        break
+                    record[f"forward_{horizon}d"] = evaluate_forward_path(
+                        signal_close, future, direction
+                    )
+                records.append(record)
+
+    summary = {}
+    for scenario in SCENARIOS:
+        summary[scenario] = {}
+        for direction_name in ("cross_up", "cross_down"):
+            selected = [row for row in records
+                        if row["scenario"] == scenario and row["direction"] == direction_name]
+            horizons = {}
+            for horizon in (1, 2, 3):
+                values = [row[f"forward_{horizon}d"] for row in selected
+                          if f"forward_{horizon}d" in row]
+                if not values:
+                    horizons[f"{horizon}d"] = {"signals": 0}
+                    continue
+                close_returns = [row["direction_adjusted_close_return_pct"] for row in values]
+                mfe_values = [row["max_favorable_excursion_pct"] for row in values]
+                mae_values = [row["max_adverse_excursion_pct"] for row in values]
+                horizons[f"{horizon}d"] = {
+                    "signals": len(values),
+                    "positive_directional_close_pct": round(
+                        100.0 * sum(value > 0 for value in close_returns) / len(values), 2
+                    ),
+                    "median_directional_close_return_pct": round(median(close_returns), 4),
+                    "median_max_favorable_excursion_pct": round(median(mfe_values), 4),
+                    "median_max_adverse_excursion_pct": round(median(mae_values), 4),
+                }
+            summary[scenario][direction_name] = horizons
+    return {
+        "definition": "A cross-up is prior NSE cash EQ close <= the current EOD Delta Flip level < current NSE cash EQ close; cross-down is the inverse.",
+        "price_policy": "GEX is used only to supply Delta Flip levels. Signal and all forward prices use NSE cash EQ Bhavcopy; GEX underlying/EOD prices are excluded.",
+        "signal_count": len(records),
+        "missing_cash_price_pairs": missing_cash_pairs,
+        "summary": summary,
+        "records": records,
+    }
+
+
 def run_backtest(end_day: date, sessions_wanted: int = 7):
     sessions, fo_rows = discover_sessions(end_day, sessions_wanted)
     cm_ohlc = {}
@@ -446,6 +564,7 @@ def run_backtest(end_day: date, sessions_wanted: int = 7):
         "daily_source_quality": daily_quality,
         "aggregate_by_scenario": summary,
         "symbol_summary": symbol_summary,
+        "cross_signal_study": build_cross_signal_study(sessions, day_models, cm_ohlc),
         "symbol_summary_method": "One closest-to-spot flip level per signal-date/symbol/scenario/metric; multiple crossings on the same curve are not counted as separate symbol-day observations. Rankings are descriptive and sample counts are shown.",
         "missing_next_session_price_observations": missing_next_price,
         "detailed_records": records,
@@ -480,6 +599,13 @@ def main():
         "signal_outcome_transitions": result["signal_outcome_transitions"],
         "aggregate_by_scenario": result["aggregate_by_scenario"],
         "symbol_summary": result["symbol_summary"],
+        "cross_signal_study": {
+            "definition": result["cross_signal_study"]["definition"],
+            "price_policy": result["cross_signal_study"]["price_policy"],
+            "signal_count": result["cross_signal_study"]["signal_count"],
+            "missing_cash_price_pairs": result["cross_signal_study"]["missing_cash_price_pairs"],
+            "summary": result["cross_signal_study"]["summary"],
+        },
         "symbol_summary_method": result["symbol_summary_method"],
         "missing_next_session_price_observations": result["missing_next_session_price_observations"],
         "methodology": result["methodology"],
