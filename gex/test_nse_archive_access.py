@@ -66,13 +66,30 @@ def main() -> int:
             delta = None
             delta_url = None
             delta_errors = []
-            for candidate_url in delta_candidates:
-                try:
-                    delta = fetch(candidate_url)
-                    delta_url = candidate_url
-                    break
-                except Exception as delta_exc:
-                    delta_errors.append(f"{candidate_url}: {type(delta_exc).__name__}: {delta_exc}")
+            catalogue_url = "https://www.nseindia.in/api/daily-reports?key=FO"
+            try:
+                catalogue_raw = fetch(catalogue_url)
+                catalogue = json.loads(catalogue_raw.decode("utf-8-sig"))
+                for bucket in ("CurrentDay", "PreviousDay"):
+                    for item in catalogue.get(bucket, []):
+                        if str(item.get("fileActlName", "")).lower() == f"Contract_Delta_{ddmmyyyy}.csv".lower():
+                            base = str(item.get("filePath", "")).strip().rstrip("/")
+                            if base.startswith("https://") and base.split("/")[2] in {"nsearchives.nseindia.com", "archives.nseindia.com", "nsearchives.nseindia.in"}:
+                                delta_url = base + "/" + str(item["fileActlName"])
+                                delta = fetch(delta_url)
+                                break
+                    if delta is not None:
+                        break
+            except Exception as catalogue_exc:
+                delta_errors.append(f"official reports catalogue: {type(catalogue_exc).__name__}: {catalogue_exc}")
+            if delta is None:
+                for candidate_url in delta_candidates:
+                    try:
+                        delta = fetch(candidate_url)
+                        delta_url = candidate_url
+                        break
+                    except Exception as delta_exc:
+                        delta_errors.append(f"{candidate_url}: {type(delta_exc).__name__}: {delta_exc}")
             if delta is None:
                 raise RuntimeError("No official archive Contract Delta URL found: " + " | ".join(delta_errors))
             delta_reader = csv.DictReader(io.StringIO(delta.decode("utf-8-sig")))
