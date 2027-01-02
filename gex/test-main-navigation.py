@@ -9,7 +9,9 @@ nav = nav_match.group(1)
 expected = [
     'data-view="demand"', 'data-view="supply"', 'data-view="entry"',
     'data-view="trend"', 'data-view="score"', 'data-view="sector"',
-    'data-view="ema"', 'data-view="candles"', 'data-view="tradingview"',
+    'data-view="ema"', 'data-view="candles"', 'data-view="commodity"',
+    'data-view="index"', 'data-view="xfactorUp"', 'data-view="xfactorDown"',
+    'data-view="performance"',
 ]
 for tab in expected:
     assert tab in nav, f"Existing tab was removed or renamed: {tab}"
@@ -20,4 +22,14 @@ assert ".tab{text-decoration:none;display:inline-block" in html, "GEX link shoul
 assert "document.querySelectorAll('button.tab')" in html, "Button handler must not intercept the GEX anchor link"
 assert Path("gex/index.html").is_file(), "GEX dashboard target does not exist"
 
-print("PASS: GEX tab exists; all 9 existing tabs are preserved; link target and click handling are valid.")
+# Regression checks for the separately scoped authentic-zone and F&O changes.
+assert 'data-view="score">F&amp;O</button>' in nav, "Score tab must be labelled F&O"
+assert "(view!=='score'||isTrackedFnO(s))" in html, "F&O tab must filter to tracked F&O symbols"
+assert "const FNO_SYMBOLS=new Set(" in html, "Tracked F&O symbol universe is missing"
+zone_source = Path("csv-import.js").read_text(encoding="utf-8")
+assert "edgeDistance <= 0.50" in zone_source, "Authentic zone 0.50% threshold is missing"
+assert "let state = !authentic ? 'Non-authentic zone'" in zone_source, "Non-authentic zones must not qualify as In zone"
+
+assert re.search(r'<button class="tab" data-view="score">F&amp;O</button>', nav), "F&O tab label is incorrect"
+
+print("PASS: GEX tab exists; all current screener tabs are preserved; F&O label, link target and click handling are valid.")
