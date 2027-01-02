@@ -48,7 +48,7 @@ class BacktestTests(unittest.TestCase):
         self.assertAlmostEqual(long_result["direction_adjusted_close_return_pct"], 8.0)
         short_result = evaluate_forward_path(100.0, path, -1)
         self.assertAlmostEqual(short_result["max_favorable_excursion_pct"], 5.2632, places=3)
-        self.assertAlmostEqual(short_result["max_adverse_excursion_pct"], -10.0)
+        self.assertAlmostEqual(short_result["max_adverse_excursion_pct"], -9.0909, places=3)
         self.assertAlmostEqual(short_result["direction_adjusted_close_return_pct"], -8.0)
 
     def test_cross_signal_uses_cash_close_and_excludes_gex_spot(self):
