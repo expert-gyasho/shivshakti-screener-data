@@ -167,59 +167,51 @@ def main():
             old_file.unlink()
     now = datetime.now(IST)
     try:
-        entries = get_catalogue()
-        # The catalogue deliberately exposes only CurrentDay and PreviousDay.
-        # Select a date only when all required reports for that same date exist.
-        candidates = []
-        for item in entries:
-            name = str(item.get("fileActlName") or "")
-            prefix = "BhavCopy_NSE_FO_0_0_0_"
-            suffix = "_F_0000.csv.zip"
-            if name.startswith(prefix) and name.endswith(suffix):
-                ymd = name[len(prefix):-len(suffix)]
-                if len(ymd) == 8 and ymd.isdigit():
-                    candidates.append(ymd)
-        candidates = sorted(set(candidates), reverse=True)
-        if not candidates:
-            raise RuntimeError("No UDiFF F&O Bhavcopy found in NSE daily-report catalogue")
+        # NSE's public website/API can be Akamai-blocked on hosted runners.
+        # The same official daily files are also published on NSE archive hosts.
+        # Fetch only same-date Bhavcopy, Contract Master and NCL Contract Delta.
         errors = []
         chosen = None
-        for ymd in candidates:
-            ddmmyyyy = datetime.strptime(ymd, "%Y%m%d").strftime("%d%m%Y")
+        from datetime import timedelta
+        for offset in range(0, 10):
+            day = now.date() - timedelta(days=offset)
+            ymd = day.strftime("%Y%m%d")
+            ddmmyyyy = day.strftime("%d%m%Y")
+            bhav_name = f"BhavCopy_NSE_FO_0_0_0_{ymd}_F_0000.csv.zip"
+            contract_name = f"NSE_FO_contract_{ddmmyyyy}.csv.gz"
+            delta_name = f"Contract_Delta_{ddmmyyyy}.csv"
+            sources = [
+                ("bhavcopy.zip", f"https://nsearchives.nseindia.com/content/fo/{bhav_name}"),
+                ("contract-master.csv.gz", f"https://nsearchives.nseindia.com/content/fo/{contract_name}"),
+                ("contract-delta.csv", f"https://nsearchives.nseindia.in/content/nsccl/{delta_name}"),
+            ]
             try:
-                bhav_name = f"BhavCopy_NSE_FO_0_0_0_{ymd}_F_0000.csv.zip"
-                contract_name = f"NSE_FO_contract_{ddmmyyyy}.csv.gz"
-                delta_name = f"Contract_Delta_{ddmmyyyy}.csv"
-                bhav, bhav_meta = catalogue_file(entries, bhav_name, True)
-                contract, contract_meta = catalogue_file(entries, contract_name, True)
-                delta, delta_meta = catalogue_file(entries, delta_name, True)
-                bhav_check = validate_bhavcopy(bhav, ymd)
-                contract_check = validate_gzip_csv(contract, "Contract Master")
-                delta_check = validate_delta_csv(delta, ymd)
-                files = [
-                    ("bhavcopy.zip", bhav, bhav_meta),
-                    ("contract-master.csv.gz", contract, contract_meta),
-                ]
-                files.append(("contract-delta.csv", delta, delta_meta))
+                files = []
+                for filename, url in sources:
+                    data = request_bytes(url)
+                    files.append((filename, data, {"url": url, "file_key": None, "trading_date": day.isoformat()}))
+                data_by_name = {name: data for name, data, _ in files}
+                bhav_check = validate_bhavcopy(data_by_name["bhavcopy.zip"], ymd)
+                contract_check = validate_gzip_csv(data_by_name["contract-master.csv.gz"], "Contract Master")
+                delta_check = validate_delta_csv(data_by_name["contract-delta.csv"], ymd)
                 records = []
                 for filename, data, metadata in files:
                     (OUT / filename).write_bytes(data)
                     records.append({"name": filename, "bytes": len(data), "sha256": sha(data),
                                     "source_url": metadata["url"], "file_key": metadata.get("file_key")})
-                trade_day = datetime.strptime(ymd, "%Y%m%d").date().isoformat()
                 chosen = {
-                    "trade_date": trade_day, "trade_date_compact": ymd,
+                    "trade_date": day.isoformat(), "trade_date_compact": ymd,
                     "downloaded_at_ist": now.isoformat(), "status": "source_files_validated",
                     "files": records,
                     "validation": {"bhavcopy": bhav_check, "contract_master": contract_check,
                                    "contract_delta": delta_check},
-                    "note": "Fetched via NSE daily-report catalogue. Raw sources are retained as a GitHub Actions artifact, not committed to git. No GEX values are calculated by this fetch stage."
+                    "note": "Fetched directly from official NSE archive hosts. Raw sources are retained as a GitHub Actions artifact, not committed to git. No GEX values are calculated by this fetch stage."
                 }
                 break
             except Exception as exc:
-                errors.append(f"{ymd}: {exc}")
+                errors.append(f"{ymd}: {type(exc).__name__}: {exc}")
         if not chosen:
-            raise RuntimeError("No complete same-date FO source set: " + " | ".join(errors))
+            raise RuntimeError("No complete same-date official NSE FO source set: " + " | ".join(errors))
     except Exception as exc:
         chosen = {"downloaded_at_ist": now.isoformat(), "status": "failed",
                   "errors": [str(exc)],
