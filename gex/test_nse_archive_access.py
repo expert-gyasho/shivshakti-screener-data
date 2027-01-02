@@ -49,7 +49,9 @@ def main() -> int:
                 first = next(reader, None)
                 if not first:
                     raise ValueError("Bhavcopy CSV has no rows")
-                actual_date = first.get("TradDt", "").replace("-", "")\n                if actual_date != ymd:\n                    raise ValueError(f"Bhavcopy trade date mismatch: expected {ymd}, got {actual_date}")
+                actual_date = first.get("TradDt", "").replace("-", "")
+                if actual_date != ymd:
+                    raise ValueError(f"Bhavcopy trade date mismatch: expected {ymd}, got {actual_date}")
             contract = fetch(contract_url)
             with gzip.GzipFile(fileobj=io.BytesIO(contract)) as gz:
                 header = next(csv.reader(io.TextIOWrapper(gz, encoding="utf-8-sig")), None)
