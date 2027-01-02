@@ -125,11 +125,13 @@
       const baseScore = baseCount <= 3 ? 2 : baseCount <= 5 ? 1 : 0;
       const pattern = side === 'demand' ? (previous.close < previous.open ? 'DBR' : 'RBR') : (previous.close > previous.open ? 'RBD' : 'DBD');
       const overlappingPrior = zones.find(zone => zone.high >= low && zone.low <= high);
+      const authentic = !overlappingPrior;
       const current = candles[candles.length - 1].close;
       const edgeDistance = current > high ? (current - high) / current * 100 : current < low ? (low - current) / current * 100 : 0;
-      let state = current >= low && current <= high ? 'In zone' : current > high ? 'Above zone' : 'Below zone';
-      if (state !== 'In zone' && edgeDistance <= 2) state = 'Near zone';
-      zones.push({ side, low, high, proximal, distal, startDate: base[0].date, departureDate: departure.date, departureIndex: end, baseCount, revisits, freshnessScore, freshness: revisits === 0 ? 'Fresh' : revisits === 1 ? 'Tested once' : 'Tested 2+ times', strengthReason, strengthScore, baseScore, score: freshnessScore + strengthScore + baseScore, pattern, authentic: !overlappingPrior, authenticityReason: overlappingPrior ? `Overlaps earlier ${side} zone from ${overlappingPrior.startDate}` : 'No overlap with earlier same-side zone found', state });
+      // Only authentic zones within 0.50% of their nearest boundary qualify as In zone.
+      let state = !authentic ? 'Non-authentic zone' : edgeDistance <= 0.50 ? 'In zone' : current > high ? 'Above zone' : 'Below zone';
+      if (authentic && state !== 'In zone' && edgeDistance <= 2) state = 'Near zone';
+      zones.push({ side, low, high, proximal, distal, startDate: base[0].date, departureDate: departure.date, departureIndex: end, baseCount, revisits, freshnessScore, freshness: revisits === 0 ? 'Fresh' : revisits === 1 ? 'Tested once' : 'Tested 2+ times', strengthReason, strengthScore, baseScore, score: freshnessScore + strengthScore + baseScore, pattern, authentic, authenticityReason: overlappingPrior ? `Overlaps earlier ${side} zone from ${overlappingPrior.startDate}` : 'No overlap with earlier same-side zone found', state });
       start = end;
     }
     return zones;
