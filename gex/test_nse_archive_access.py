@@ -35,7 +35,12 @@ def main() -> int:
         ddmmyyyy = day.strftime("%d%m%Y")
         bhav_url = f"{BASE}/BhavCopy_NSE_FO_0_0_0_{ymd}_F_0000.csv.zip"
         contract_url = f"{BASE}/NSE_FO_contract_{ddmmyyyy}.csv.gz"
-        delta_url = f"{BASE}/Contract_Delta_{ddmmyyyy}.csv"
+        delta_candidates = [
+            f"https://nsearchives.nseindia.com/archives/nsccl/fo/Contract_Delta_{ddmmyyyy}.csv",
+            f"https://nsearchives.nseindia.com/content/nsccl/fo/Contract_Delta_{ddmmyyyy}.csv",
+            f"https://archives.nseindia.com/content/fo/Contract_Delta_{ddmmyyyy}.csv",
+            f"https://nsearchives.nseindia.com/content/fo/Contract_Delta_{ddmmyyyy}.csv",
+        ]
         try:
             bhav = fetch(bhav_url)
             with zipfile.ZipFile(io.BytesIO(bhav)) as zf:
@@ -58,7 +63,18 @@ def main() -> int:
                 header = next(csv.reader(io.TextIOWrapper(gz, encoding="utf-8-sig")), None)
             if not header or not {"FinInstrmId", "TckrSymb", "StrkPric", "OptnTp"}.issubset(set(header)):
                 raise ValueError("Contract Master header failed schema check")
-            delta = fetch(delta_url)
+            delta = None
+            delta_url = None
+            delta_errors = []
+            for candidate_url in delta_candidates:
+                try:
+                    delta = fetch(candidate_url)
+                    delta_url = candidate_url
+                    break
+                except Exception as delta_exc:
+                    delta_errors.append(f"{candidate_url}: {type(delta_exc).__name__}: {delta_exc}")
+            if delta is None:
+                raise RuntimeError("No official archive Contract Delta URL found: " + " | ".join(delta_errors))
             delta_reader = csv.DictReader(io.StringIO(delta.decode("utf-8-sig")))
             delta_required = {"Date", "Symbol", "Expiry day", "Strike Price", "Option Type", "Delta Factor"}
             delta_missing = sorted(delta_required - set(delta_reader.fieldnames or []))
