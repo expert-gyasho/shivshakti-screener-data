@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - gex-module-dev
+      - gex/nse-session-diagnostics
     paths:
       - "gex/**"
       - "index.html"
@@ -62,6 +63,9 @@ jobs:
 
       - name: Test main screener GEX navigation without changing existing tabs
         run: python gex/test-main-navigation.py
+
+      - name: Probe official NSE archive host without website session API
+        run: python gex/test_nse_archive_access.py
 
       - name: Test official NSE EOD source download and validation
         run: python gex/fetch_nse_eod.py

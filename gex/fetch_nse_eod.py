@@ -10,8 +10,9 @@ import csv, gzip, hashlib, io, json, sys, time, zipfile
 from datetime import datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlparse
-from urllib.request import Request, build_opener
+from urllib.parse import urlparse
+from urllib.request import Request, build_opener, HTTPCookieProcessor
+from http.cookiejar import CookieJar
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -24,20 +25,54 @@ HEADERS = {
     "Accept": "application/json, text/plain, */*",
     "Referer": "https://www.nseindia.com/all-reports-derivatives",
 }
-OPENER = build_opener()
+COOKIE_JAR = CookieJar()
+OPENER = build_opener(HTTPCookieProcessor(COOKIE_JAR))
+NSE_HOME = "https://www.nseindia.com/"
+NSE_SESSION_READY = False
 
 def request_bytes(url: str, accept: str = "*/*") -> bytes:
     req = Request(url, headers={**HEADERS, "Accept": accept})
-    with OPENER.open(req, timeout=60) as response:
-        data = response.read()
-        if not data:
-            raise ValueError(f"Empty response from {url}")
-        return data
+    last_error = None
+    for attempt in range(3):
+        try:
+            with OPENER.open(req, timeout=60) as response:
+                data = response.read()
+                if not data:
+                    raise ValueError(f"Empty response from {url}")
+                return data
+        except HTTPError as exc:
+            response_headers = {k.lower(): v for k, v in (exc.headers.items() if exc.headers else [])}
+            detail = {
+                "url": url, "http_status": exc.code, "reason": str(exc.reason),
+                "server": response_headers.get("server"),
+                "via": response_headers.get("via"),
+                "request_id": response_headers.get("x-request-id") or response_headers.get("x-amz-cf-id"),
+                "content_type": response_headers.get("content-type"),
+            }
+            last_error = RuntimeError("NSE HTTP request failed: " + json.dumps(detail, sort_keys=True))
+            if exc.code not in {429, 500, 502, 503, 504} or attempt == 2:
+                raise last_error from exc
+        except (URLError, TimeoutError) as exc:
+            last_error = exc
+            if attempt == 2:
+                raise RuntimeError(f"NSE network request failed for {url}: {type(exc).__name__}: {exc}") from exc
+        time.sleep(2 ** attempt)
+    raise RuntimeError(f"NSE request failed for {url}: {last_error}")
+
+def warm_up_nse_session():
+    global NSE_SESSION_READY
+    if NSE_SESSION_READY:
+        return
+    # NSE's public report API is commonly session-gated; obtain its normal
+    # first-party cookies before requesting the catalogue. No proxy or bypass.
+    request_bytes(NSE_HOME, "text/html,application/xhtml+xml")
+    NSE_SESSION_READY = True
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 def get_catalogue():
+    warm_up_nse_session()
     raw = request_bytes(CATALOGUE, "application/json")
     payload = json.loads(raw.decode("utf-8-sig"))
     if not isinstance(payload, dict):
@@ -132,59 +167,51 @@ def main():
             old_file.unlink()
     now = datetime.now(IST)
     try:
-        entries = get_catalogue()
-        # The catalogue deliberately exposes only CurrentDay and PreviousDay.
-        # Select a date only when all required reports for that same date exist.
-        candidates = []
-        for item in entries:
-            name = str(item.get("fileActlName") or "")
-            prefix = "BhavCopy_NSE_FO_0_0_0_"
-            suffix = "_F_0000.csv.zip"
-            if name.startswith(prefix) and name.endswith(suffix):
-                ymd = name[len(prefix):-len(suffix)]
-                if len(ymd) == 8 and ymd.isdigit():
-                    candidates.append(ymd)
-        candidates = sorted(set(candidates), reverse=True)
-        if not candidates:
-            raise RuntimeError("No UDiFF F&O Bhavcopy found in NSE daily-report catalogue")
+        # NSE's public website/API can be Akamai-blocked on hosted runners.
+        # The same official daily files are also published on NSE archive hosts.
+        # Fetch only same-date Bhavcopy, Contract Master and NCL Contract Delta.
         errors = []
         chosen = None
-        for ymd in candidates:
-            ddmmyyyy = datetime.strptime(ymd, "%Y%m%d").strftime("%d%m%Y")
+        from datetime import timedelta
+        for offset in range(0, 10):
+            day = now.date() - timedelta(days=offset)
+            ymd = day.strftime("%Y%m%d")
+            ddmmyyyy = day.strftime("%d%m%Y")
+            bhav_name = f"BhavCopy_NSE_FO_0_0_0_{ymd}_F_0000.csv.zip"
+            contract_name = f"NSE_FO_contract_{ddmmyyyy}.csv.gz"
+            delta_name = f"Contract_Delta_{ddmmyyyy}.csv"
+            sources = [
+                ("bhavcopy.zip", f"https://nsearchives.nseindia.com/content/fo/{bhav_name}"),
+                ("contract-master.csv.gz", f"https://nsearchives.nseindia.com/content/fo/{contract_name}"),
+                ("contract-delta.csv", f"https://nsearchives.nseindia.in/content/nsccl/{delta_name}"),
+            ]
             try:
-                bhav_name = f"BhavCopy_NSE_FO_0_0_0_{ymd}_F_0000.csv.zip"
-                contract_name = f"NSE_FO_contract_{ddmmyyyy}.csv.gz"
-                delta_name = f"Contract_Delta_{ddmmyyyy}.csv"
-                bhav, bhav_meta = catalogue_file(entries, bhav_name, True)
-                contract, contract_meta = catalogue_file(entries, contract_name, True)
-                delta, delta_meta = catalogue_file(entries, delta_name, True)
-                bhav_check = validate_bhavcopy(bhav, ymd)
-                contract_check = validate_gzip_csv(contract, "Contract Master")
-                delta_check = validate_delta_csv(delta, ymd)
-                files = [
-                    ("bhavcopy.zip", bhav, bhav_meta),
-                    ("contract-master.csv.gz", contract, contract_meta),
-                ]
-                files.append(("contract-delta.csv", delta, delta_meta))
+                files = []
+                for filename, url in sources:
+                    data = request_bytes(url)
+                    files.append((filename, data, {"url": url, "file_key": None, "trading_date": day.isoformat()}))
+                data_by_name = {name: data for name, data, _ in files}
+                bhav_check = validate_bhavcopy(data_by_name["bhavcopy.zip"], ymd)
+                contract_check = validate_gzip_csv(data_by_name["contract-master.csv.gz"], "Contract Master")
+                delta_check = validate_delta_csv(data_by_name["contract-delta.csv"], ymd)
                 records = []
                 for filename, data, metadata in files:
                     (OUT / filename).write_bytes(data)
                     records.append({"name": filename, "bytes": len(data), "sha256": sha(data),
                                     "source_url": metadata["url"], "file_key": metadata.get("file_key")})
-                trade_day = datetime.strptime(ymd, "%Y%m%d").date().isoformat()
                 chosen = {
-                    "trade_date": trade_day, "trade_date_compact": ymd,
+                    "trade_date": day.isoformat(), "trade_date_compact": ymd,
                     "downloaded_at_ist": now.isoformat(), "status": "source_files_validated",
                     "files": records,
                     "validation": {"bhavcopy": bhav_check, "contract_master": contract_check,
                                    "contract_delta": delta_check},
-                    "note": "Fetched via NSE daily-report catalogue. Raw sources are retained as a GitHub Actions artifact, not committed to git. No GEX values are calculated by this fetch stage."
+                    "note": "Fetched directly from official NSE archive hosts. Raw sources are retained as a GitHub Actions artifact, not committed to git. No GEX values are calculated by this fetch stage."
                 }
                 break
             except Exception as exc:
-                errors.append(f"{ymd}: {exc}")
+                errors.append(f"{ymd}: {type(exc).__name__}: {exc}")
         if not chosen:
-            raise RuntimeError("No complete same-date FO source set: " + " | ".join(errors))
+            raise RuntimeError("No complete same-date official NSE FO source set: " + " | ".join(errors))
     except Exception as exc:
         chosen = {"downloaded_at_ist": now.isoformat(), "status": "failed",
                   "errors": [str(exc)],
