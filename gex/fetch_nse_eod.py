@@ -10,8 +10,9 @@ import csv, gzip, hashlib, io, json, sys, time, zipfile
 from datetime import datetime
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlparse
-from urllib.request import Request, build_opener
+from urllib.parse import urlparse
+from urllib.request import Request, build_opener, HTTPCookieProcessor
+from http.cookiejar import CookieJar
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -24,20 +25,54 @@ HEADERS = {
     "Accept": "application/json, text/plain, */*",
     "Referer": "https://www.nseindia.com/all-reports-derivatives",
 }
-OPENER = build_opener()
+COOKIE_JAR = CookieJar()
+OPENER = build_opener(HTTPCookieProcessor(COOKIE_JAR))
+NSE_HOME = "https://www.nseindia.com/"
+NSE_SESSION_READY = False
 
 def request_bytes(url: str, accept: str = "*/*") -> bytes:
     req = Request(url, headers={**HEADERS, "Accept": accept})
-    with OPENER.open(req, timeout=60) as response:
-        data = response.read()
-        if not data:
-            raise ValueError(f"Empty response from {url}")
-        return data
+    last_error = None
+    for attempt in range(3):
+        try:
+            with OPENER.open(req, timeout=60) as response:
+                data = response.read()
+                if not data:
+                    raise ValueError(f"Empty response from {url}")
+                return data
+        except HTTPError as exc:
+            response_headers = {k.lower(): v for k, v in (exc.headers.items() if exc.headers else [])}
+            detail = {
+                "url": url, "http_status": exc.code, "reason": str(exc.reason),
+                "server": response_headers.get("server"),
+                "via": response_headers.get("via"),
+                "request_id": response_headers.get("x-request-id") or response_headers.get("x-amz-cf-id"),
+                "content_type": response_headers.get("content-type"),
+            }
+            last_error = RuntimeError("NSE HTTP request failed: " + json.dumps(detail, sort_keys=True))
+            if exc.code not in {429, 500, 502, 503, 504} or attempt == 2:
+                raise last_error from exc
+        except (URLError, TimeoutError) as exc:
+            last_error = exc
+            if attempt == 2:
+                raise RuntimeError(f"NSE network request failed for {url}: {type(exc).__name__}: {exc}") from exc
+        time.sleep(2 ** attempt)
+    raise RuntimeError(f"NSE request failed for {url}: {last_error}")
+
+def warm_up_nse_session():
+    global NSE_SESSION_READY
+    if NSE_SESSION_READY:
+        return
+    # NSE's public report API is commonly session-gated; obtain its normal
+    # first-party cookies before requesting the catalogue. No proxy or bypass.
+    request_bytes(NSE_HOME, "text/html,application/xhtml+xml")
+    NSE_SESSION_READY = True
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 def get_catalogue():
+    warm_up_nse_session()
     raw = request_bytes(CATALOGUE, "application/json")
     payload = json.loads(raw.decode("utf-8-sig"))
     if not isinstance(payload, dict):
