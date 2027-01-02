@@ -6,7 +6,7 @@ or treats a successful HTTP response as validated market data.
 """
 from __future__ import annotations
 import csv, gzip, io, json, urllib.request, zipfile
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 BASE = "https://nsearchives.nseindia.com/content/fo"
@@ -27,7 +27,7 @@ def fetch(url: str) -> bytes:
 
 
 def main() -> int:
-    today = date.today()
+    today = datetime.now(IST).date()
     failures = []
     for offset in range(0, 10):
         day = today - timedelta(days=offset)
@@ -49,7 +49,7 @@ def main() -> int:
                 first = next(reader, None)
                 if not first:
                     raise ValueError("Bhavcopy CSV has no rows")
-                trade_dates = {first.get("TradDt", "").replace("-", "")}
+                actual_date = first.get("TradDt", "").replace("-", "")\n                if actual_date != ymd:\n                    raise ValueError(f"Bhavcopy trade date mismatch: expected {ymd}, got {actual_date}")
             contract = fetch(contract_url)
             with gzip.GzipFile(fileobj=io.BytesIO(contract)) as gz:
                 header = next(csv.reader(io.TextIOWrapper(gz, encoding="utf-8-sig")), None)
